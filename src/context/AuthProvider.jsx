@@ -1,0 +1,451 @@
+import { useEffect, useRef, useState } from 'react'
+import { AuthContext } from './AuthContext.js'
+import { getSupabaseConfigurationError, supabase } from '../lib/supabase.js'
+import {
+  normalizeUzbekMobilePhone,
+  UZBEK_MOBILE_PHONE_ERROR,
+} from '../utils/uzbek-mobile-phone.js'
+
+const validRoles = ['customer', 'venue_owner', 'super_admin']
+const cachedUserStorageKey = 'booknow.auth.user'
+const legacyCachedUserStorageKey = 'booknow_user'
+const authTimeoutMs = 2000
+
+function readCachedUser() {
+  let cachedUser = null
+  try {
+    const cachedValue = window.localStorage.getItem(cachedUserStorageKey)
+      || window.localStorage.getItem(legacyCachedUserStorageKey)
+    cachedUser = cachedValue ? JSON.parse(cachedValue) : null
+  } catch (error) {
+    console.warn('Could not read the cached BookNow account:', error)
+  }
+  if (cachedUser && typeof cachedUser.id === 'string') return cachedUser
+
+  try {
+    const configuredUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
+    if (!configuredUrl) return null
+    const projectRef = new URL(configuredUrl).hostname.split('.')[0]
+    const storedSession = window.localStorage.getItem(`sb-${projectRef}-auth-token`)
+    if (!storedSession) return null
+    const parsedSession = JSON.parse(storedSession)
+    const authUser = parsedSession?.user || parsedSession?.currentSession?.user
+    return authUser && typeof authUser.id === 'string' ? toAppUser(authUser, null) : null
+  } catch (error) {
+    console.warn('Could not hydrate the cached Supabase account:', error)
+    return null
+  }
+}
+
+function writeCachedUser(user) {
+  try {
+    if (user) {
+      const serializedUser = JSON.stringify(user)
+      window.localStorage.setItem(cachedUserStorageKey, serializedUser)
+      window.localStorage.setItem(legacyCachedUserStorageKey, serializedUser)
+    } else {
+      window.localStorage.removeItem(cachedUserStorageKey)
+      window.localStorage.removeItem(legacyCachedUserStorageKey)
+    }
+  } catch (error) {
+    console.warn('Could not save the cached BookNow account:', error)
+  }
+}
+
+function withTimeout(promise, timeoutMs = authTimeoutMs) {
+  let timeoutId
+  const timeout = new Promise((resolve) => {
+    timeoutId = window.setTimeout(() => resolve(null), timeoutMs)
+  })
+  return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timeoutId))
+}
+
+function getNameParts(fullName = '') {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  return {
+    firstName: parts[0] || '',
+    lastName: parts.slice(1).join(' '),
+  }
+}
+
+function toAppUser(authUser, profile) {
+  const metadata = authUser.user_metadata || {}
+  const names = getNameParts(metadata.full_name || '')
+  const role = validRoles.includes(profile?.role) ? profile.role : 'customer'
+  return {
+    id: authUser.id,
+    firstName: profile?.first_name || metadata.first_name || names.firstName,
+    lastName: profile?.last_name || metadata.last_name || names.lastName,
+    fullName: profile?.full_name || metadata.full_name || '',
+    email: authUser.email || profile?.email || '',
+    phone: profile?.phone || authUser.phone || metadata.phone || '',
+    avatar: profile?.avatar_url || metadata.avatar_url || '',
+    role,
+    isBanned: Boolean(profile?.is_banned),
+    isDemo: Boolean(authUser.is_anonymous),
+    authProvider: metadata.auth_provider
+      || authUser.app_metadata?.provider
+      || (authUser.phone ? 'phone' : 'google'),
+  }
+}
+
+async function ensureUserProfile(authUser) {
+  const { error: ensureError } = await supabase.rpc('ensure_user_profile')
+  if (ensureError) throw ensureError
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, first_name, last_name, full_name, email, phone, avatar_url, role, is_banned')
+    .eq('id', authUser.id)
+    .single()
+  if (error) throw error
+  if (!data) throw new Error('Profilni Supabase bazasida yaratib boʻlmadi.')
+  if (data.is_banned) {
+    await supabase.auth.signOut()
+    throw new Error('Akkauntingiz bloklangan. Yordam uchun administrator bilan bog‘laning.')
+  }
+  return toAppUser(authUser, data)
+}
+
+function requireSupabase() {
+  if (!supabase) {
+    throw new Error(getSupabaseConfigurationError() || 'Supabase sozlanmagan.')
+  }
+}
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(readCachedUser)
+  const userRef = useRef(user)
+  const sessionRevisionRef = useRef(0)
+  const [isLoading, setIsLoading] = useState(Boolean(supabase) && !user)
+  const [loadError, setLoadError] = useState(!supabase)
+  const [loadErrorMessage, setLoadErrorMessage] = useState(getSupabaseConfigurationError)
+
+  useEffect(() => {
+    if (!supabase) return undefined
+
+    let active = true
+
+    function setCurrentUser(nextUser) {
+      userRef.current = nextUser
+      setUser(nextUser)
+      writeCachedUser(nextUser)
+    }
+
+    function handleSessionError(error, revision) {
+      if (!active || revision !== sessionRevisionRef.current) return
+      setLoadError(true)
+      setLoadErrorMessage(error instanceof Error ? error.message : 'Kirish holatini tekshirib boʻlmadi.')
+      setIsLoading(false)
+    }
+
+    async function hydrateSessionUser(authUser, revision) {
+      const profilePromise = ensureUserProfile(authUser)
+      const nextUser = await withTimeout(profilePromise)
+      if (nextUser && active && revision === sessionRevisionRef.current) {
+        setCurrentUser(nextUser)
+        setLoadError(false)
+        setLoadErrorMessage('')
+        setIsLoading(false)
+        return
+      }
+
+      if (active && revision === sessionRevisionRef.current) {
+        if (!userRef.current) {
+          setLoadError(true)
+          setLoadErrorMessage('Profilni yuklash uzoq davom etmoqda. Internet aloqasini tekshiring.')
+        }
+        setIsLoading(false)
+      }
+
+      profilePromise.then((resolvedUser) => {
+        if (!active || revision !== sessionRevisionRef.current) return
+        setCurrentUser(resolvedUser)
+        setLoadError(false)
+        setLoadErrorMessage('')
+        setIsLoading(false)
+      }).catch((error) => handleSessionError(error, revision))
+    }
+
+    function applySession(session, { event = '', force = false } = {}) {
+      if (session?.user?.id === userRef.current?.id && (
+        event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED'
+      )) {
+        return Promise.resolve()
+      }
+      const revision = ++sessionRevisionRef.current
+      if (!session?.user) {
+        if (active && (force || !userRef.current || event === 'SIGNED_OUT')) {
+          setCurrentUser(null)
+          setLoadError(false)
+          setLoadErrorMessage('')
+          setIsLoading(false)
+        }
+        return Promise.resolve()
+      }
+
+      if (session.user.id !== userRef.current?.id) setIsLoading(true)
+      return hydrateSessionUser(session.user, revision).catch((error) => {
+        handleSessionError(error, revision)
+      })
+    }
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      queueMicrotask(() => {
+        void applySession(session, { event })
+      })
+    })
+
+    function refreshSessionAfterResume() {
+      const sessionPromise = supabase.auth.getSession()
+      void withTimeout(sessionPromise).then((sessionResult) => {
+        if (!active || !sessionResult) return
+        if (sessionResult.error) throw sessionResult.error
+        if (sessionResult.data.session) {
+          void applySession(sessionResult.data.session, { event: 'RESUME', force: true })
+        }
+      }).catch((error) => {
+        if (userRef.current) {
+          console.error('Could not refresh the account after returning to the app:', error)
+        } else {
+          handleSessionError(error, sessionRevisionRef.current)
+        }
+      })
+    }
+    window.addEventListener('booknow:resume', refreshSessionAfterResume)
+
+    const bootRevision = sessionRevisionRef.current
+    const sessionPromise = supabase.auth.getSession()
+    void withTimeout(sessionPromise).then((sessionResult) => {
+      if (!active) return
+      if (!sessionResult) {
+        if (!userRef.current) {
+          setLoadError(true)
+          setLoadErrorMessage('Kirish holatini tekshirish uzoq davom etmoqda. Internet aloqasini tekshiring.')
+        }
+        setIsLoading(false)
+        sessionPromise.then(({ data, error }) => {
+          if (error) throw error
+          if (active && sessionRevisionRef.current === bootRevision) {
+            void applySession(data.session, { force: true })
+          }
+        }).catch((error) => handleSessionError(error, bootRevision))
+        return
+      }
+      if (sessionResult.error) throw sessionResult.error
+      if (sessionRevisionRef.current === bootRevision) {
+        void applySession(sessionResult.data.session, { force: true })
+      }
+    }).catch((error) => handleSessionError(error, bootRevision))
+
+    return () => {
+      active = false
+      window.removeEventListener('booknow:resume', refreshSessionAfterResume)
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  async function signUp({ fullName, phone, password }) {
+    requireSupabase()
+    const normalizedPhone = normalizeUzbekMobilePhone(phone)
+    const names = getNameParts(fullName)
+    if (!normalizedPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
+    if (!names.firstName || !names.lastName || password.length < 8) {
+      throw new Error('Ism, familiya, telefon va kamida 8 belgili parolni toʻgʻri kiriting.')
+    }
+
+    const { data, error } = await supabase.auth.signUp({
+      phone: normalizedPhone,
+      password,
+      options: {
+        data: {
+          first_name: names.firstName,
+          last_name: names.lastName,
+          full_name: fullName.trim(),
+          phone: normalizedPhone,
+          auth_provider: 'phone',
+        },
+      },
+    })
+    if (error) throw error
+    if (!data.user) throw new Error('Supabase yangi akkauntni qaytarmadi.')
+    if (!data.session) {
+      throw new Error('Telefon tasdigʻi talab qilinyapti. SMS provayderini sozlang yoki sinov uchun Supabase Auth’da telefon tasdigʻini oʻchiring.')
+    }
+
+    const nextUser = await ensureUserProfile(data.user)
+    userRef.current = nextUser
+    setUser(nextUser)
+    writeCachedUser(nextUser)
+    setLoadError(false)
+    return nextUser
+  }
+
+  async function signIn({ identifier, password }) {
+    requireSupabase()
+    const loginIdentifier = identifier.trim()
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginIdentifier)
+    const normalizedPhone = isEmail ? '' : normalizeUzbekMobilePhone(loginIdentifier)
+    if ((!isEmail && !normalizedPhone) || !password) {
+      throw new Error(isEmail ? 'Email manzil va parolni toʻgʻri kiriting.' : UZBEK_MOBILE_PHONE_ERROR)
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      ...(isEmail ? { email: loginIdentifier } : { phone: normalizedPhone }),
+      password,
+    })
+    if (error) throw error
+    if (!data.user) throw new Error('Kirish yakunlanmadi.')
+    const nextUser = await ensureUserProfile(data.user)
+    userRef.current = nextUser
+    setUser(nextUser)
+    writeCachedUser(nextUser)
+    setLoadError(false)
+    return nextUser
+  }
+
+  async function signInDemo() {
+    requireSupabase()
+    const { data, error } = await supabase.auth.signInAnonymously({
+      options: {
+        data: {
+          full_name: 'Demo foydalanuvchi',
+          auth_provider: 'demo',
+        },
+      },
+    })
+    if (error) throw error
+    if (!data.user) throw new Error('Demo hisobini yaratib boʻlmadi.')
+    const nextUser = await ensureUserProfile(data.user)
+    userRef.current = nextUser
+    setUser(nextUser)
+    writeCachedUser(nextUser)
+    setLoadError(false)
+    return nextUser
+  }
+
+  async function signInSocial(provider, credential) {
+    requireSupabase()
+    if (!['google', 'telegram'].includes(provider)) {
+      throw new TypeError('Kirish usuli yaroqsiz.')
+    }
+
+    const phone = provider === 'google'
+      ? normalizeUzbekMobilePhone(credential?.phone || '')
+      : ''
+    if (provider === 'google' && !phone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
+
+    let authUser
+    if (provider === 'google') {
+      const { data, error } = await supabase.auth.signInWithIdToken({
+        provider: 'google',
+        token: credential?.credential,
+      })
+      if (error) throw error
+      authUser = data.user
+    } else {
+      const { data: telegramResult, error: telegramError } = await supabase.functions.invoke(
+        'telegram-auth',
+        { body: { authData: credential?.authData } },
+      )
+      if (telegramError) throw new Error('Telegram kirishi sozlanmagan yoki tasdiqlanmadi.')
+      if (!telegramResult?.email || !telegramResult?.token_hash) {
+        throw new Error('Telegram serveridan yaroqsiz javob olindi.')
+      }
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: telegramResult.email,
+        token_hash: telegramResult.token_hash,
+        type: 'magiclink',
+      })
+      if (error) throw error
+      authUser = data.user
+    }
+
+    if (!authUser) throw new Error('Ijtimoiy akkaunt orqali kirish yakunlanmadi.')
+    await ensureUserProfile(authUser)
+    const metadata = authUser.user_metadata || {}
+    const names = getNameParts(metadata.full_name || '')
+    const profileChanges = {
+      first_name: metadata.first_name || names.firstName,
+      last_name: metadata.last_name || names.lastName,
+      full_name: metadata.full_name || `${names.firstName} ${names.lastName}`.trim(),
+      email: authUser.email || '',
+    }
+    if (phone) profileChanges.phone = phone
+    if (metadata.avatar_url) profileChanges.avatar_url = metadata.avatar_url
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .update(profileChanges)
+      .eq('id', authUser.id)
+    if (profileError) {
+      await supabase.auth.signOut()
+      throw profileError
+    }
+
+    const nextUser = await ensureUserProfile(authUser)
+    userRef.current = nextUser
+    setUser(nextUser)
+    writeCachedUser(nextUser)
+    setLoadError(false)
+    return nextUser
+  }
+
+  async function updateUser(nextUser) {
+    requireSupabase()
+    if (!user || !nextUser || nextUser.id !== user.id) {
+      throw new Error('Profilni yangilash uchun tizimga kiring.')
+    }
+    const normalizedPhone = normalizeUzbekMobilePhone(nextUser.phone)
+    if (!normalizedPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({
+        first_name: nextUser.firstName.trim(),
+        last_name: nextUser.lastName.trim(),
+        full_name: nextUser.fullName.trim(),
+        email: nextUser.email.trim(),
+        phone: normalizedPhone,
+        avatar_url: nextUser.avatar || '',
+      })
+      .eq('id', user.id)
+      .select('id, first_name, last_name, full_name, email, phone, avatar_url, role, is_banned')
+      .single()
+    if (error) throw error
+
+    const updatedUser = toAppUser({ ...user, ...nextUser }, data)
+    userRef.current = updatedUser
+    setUser(updatedUser)
+    writeCachedUser(updatedUser)
+    return updatedUser
+  }
+
+  async function signOut() {
+    requireSupabase()
+    const { error } = await supabase.auth.signOut()
+    if (error) throw error
+    userRef.current = null
+    setUser(null)
+    writeCachedUser(null)
+  }
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: Boolean(user),
+        isLoading,
+        loadError,
+        loadErrorMessage,
+        signIn,
+        signUp,
+        signInSocial,
+        signInDemo,
+        signOut,
+        updateUser,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
+}
