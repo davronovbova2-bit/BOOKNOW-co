@@ -37,7 +37,7 @@ To select a business location on Google Maps, set `VITE_GOOGLE_MAPS_API_KEY` in 
 ## Telegram bot login and webhook
 
 1. Apply `supabase/migrations/telegram_bot_auth.sql`. Login challenge rows are intentionally protected by RLS and accessible only to the server-side service role; do not disable RLS or grant `anon`/`authenticated` access to these bearer tokens.
-2. In Vercel Project Settings, configure the server-only variables `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Add `BOOKNOW_ALLOWED_ORIGINS` as a comma-separated list if the site uses additional domains. `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` can be used as URL/public-key fallbacks, but the service-role key and Telegram bot token must never use a `VITE_` name or be included in client code. Use a high-entropy webhook secret containing only letters, digits, `_`, or `-`.
+2. In Vercel Project Settings, configure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, and `SUPABASE_SERVICE_ROLE_KEY` as server-only variables. Also configure `VITE_SUPABASE_URL` and either `VITE_SUPABASE_PUBLISHABLE_KEY` or `VITE_SUPABASE_ANON_KEY` for the serverless function. Add `BOOKNOW_ALLOWED_ORIGINS` as a comma-separated list if the site uses additional domains. The service-role key and Telegram bot token must never use a `VITE_` name or be included in client code. Use a high-entropy webhook secret containing only letters, digits, `_`, or `-`.
 3. Register the webhook once, substituting the server-side values without committing them:
 
    ```text

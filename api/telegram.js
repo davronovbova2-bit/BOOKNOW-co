@@ -24,11 +24,10 @@ function getAllowedOrigins() {
 }
 
 function getSupabaseConfig() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
+  const url = process.env.VITE_SUPABASE_URL
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  const publicKey = process.env.SUPABASE_ANON_KEY
+  const publicKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
     || process.env.VITE_SUPABASE_ANON_KEY
-    || process.env.VITE_SUPABASE_PUBLISHABLE_KEY
   if (!url || !serviceKey || !publicKey) {
     throw new Error('Telegram server authentication is not configured.')
   }
@@ -433,7 +432,7 @@ async function sendTelegramMessage(chatId, text, replyMarkup) {
   }
 }
 
-async function handleTelegramUpdate(update, config) {
+async function handleTelegramUpdate(update) {
   const message = update?.message
   const from = message?.from
   const text = typeof message?.text === 'string' ? message.text.trim() : ''
@@ -450,42 +449,58 @@ async function handleTelegramUpdate(update, config) {
       .slice(0, 120)
     const username = typeof from.username === 'string' ? from.username.trim().slice(0, 64) : ''
     const now = new Date().toISOString()
-    const approved = await supabaseRequest(
-      sessionPath(tokenHash, {
-        status: 'eq.pending',
-        expires_at: `gt.${now}`,
-      }),
-      config,
-      {
-        method: 'PATCH',
-        prefer: 'return=representation',
-        body: {
-          status: 'approved',
-          telegram_id: telegramId,
-          full_name: fullName,
-          username,
-          avatar_url: '',
+    await sendTelegramMessage(
+      message.chat.id,
+      '⏳ Kirish soʻrovingiz qabul qilindi. Tasdiqlash holati tekshirilmoqda…',
+    )
+    let loginConfirmed = false
+    try {
+      const config = getSupabaseConfig()
+      const approved = await supabaseRequest(
+        sessionPath(tokenHash, {
+          status: 'eq.pending',
+          expires_at: `gt.${now}`,
+        }),
+        config,
+        {
+          method: 'PATCH',
+          prefer: 'return=representation',
+          body: {
+            status: 'approved',
+            telegram_id: telegramId,
+            full_name: fullName,
+            username,
+            avatar_url: '',
+          },
         },
-      },
-    )
-    const alreadyApprovedParams = new URLSearchParams({
-      select: 'status,telegram_id',
-      token: `eq.${tokenHash}`,
-      limit: '1',
-    })
-    const existing = approved?.length
-      ? null
-      : (await supabaseRequest(
-          `/rest/v1/telegram_login_sessions?${alreadyApprovedParams.toString()}`,
-          config,
-        ))?.[0]
-    const loginConfirmed = Boolean(
-      approved?.length
-      || (
-        ['approved', 'processing', 'consumed'].includes(existing?.status)
-        && existing.telegram_id === telegramId
-      ),
-    )
+      )
+      const alreadyApprovedParams = new URLSearchParams({
+        select: 'status,telegram_id',
+        token: `eq.${tokenHash}`,
+        limit: '1',
+      })
+      const existing = approved?.length
+        ? null
+        : (await supabaseRequest(
+            `/rest/v1/telegram_login_sessions?${alreadyApprovedParams.toString()}`,
+            config,
+          ))?.[0]
+      loginConfirmed = Boolean(
+        approved?.length
+        || (
+          ['approved', 'processing', 'consumed'].includes(existing?.status)
+          && existing.telegram_id === telegramId
+        ),
+      )
+    } catch (error) {
+      console.error('Could not confirm Telegram login with Supabase:', error)
+      await sendTelegramMessage(
+        message.chat.id,
+        'Hozircha kirishni tasdiqlab boʻlmadi. Iltimos, brauzerdagi oynadan qayta urinib koʻring.',
+      )
+      return
+    }
+
     await sendTelegramMessage(
       message.chat.id,
       loginConfirmed
@@ -525,13 +540,12 @@ async function readRequestBody(req) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST')
-    return jsonResponse(res, 405, { error: 'Method not allowed.' })
-  }
+  if (req.method === 'OPTIONS') return res.status(200).end()
+  if (req.method !== 'POST') return res.status(200).json({ ok: true })
 
   try {
-    const body = await readRequestBody(req)
+    const update = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
+    const body = update === undefined ? await readRequestBody(req) : update
     const isTelegramUpdate = body && typeof body === 'object'
       && (body.update_id !== undefined || body.message !== undefined)
     if (isTelegramUpdate) {
@@ -546,8 +560,8 @@ export default async function handler(req, res) {
           error: 'Telegram webhook authentication is not configured.',
         })
       }
-      await handleTelegramUpdate(body, getSupabaseConfig())
-      return jsonResponse(res, 200, { ok: true })
+      await handleTelegramUpdate(body)
+      return res.status(200).json({ ok: true })
     }
 
     const origin = req.headers.origin
