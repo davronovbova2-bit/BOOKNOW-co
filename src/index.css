@@ -7555,6 +7555,23 @@ button {
   line-height: 1.65;
 }
 
+.auth-telegram-open {
+  display: block;
+  margin-bottom: 10px;
+  text-decoration: none;
+}
+
+.auth-telegram-cancel {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #343946;
+  border-radius: 10px;
+  background: transparent;
+  color: #c4c7ce;
+  font: inherit;
+  cursor: pointer;
+}
+
 .auth-social-phone-step {
   display: grid;
   gap: 9px;

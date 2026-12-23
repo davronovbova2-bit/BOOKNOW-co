@@ -10,13 +10,14 @@ import {
 } from '../utils/uzbek-mobile-phone.js'
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || ''
-const telegramBotUsername = import.meta.env.VITE_TELEGRAM_BOT_USERNAME?.trim() || ''
-const isTelegramLocalhost = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname)
-const canUseTelegramWidget = Boolean(
-  telegramBotUsername
-  && !isTelegramLocalhost
-  && window.location.protocol === 'https:',
-)
+const telegramBotUsername = (import.meta.env.VITE_TELEGRAM_BOT_USERNAME?.trim() || 'booknow_uz_bot')
+  .replace(/^@/, '')
+
+function createTelegramLoginToken() {
+  const bytes = window.crypto.getRandomValues(new Uint8Array(32))
+  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')
+  return window.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
 
 function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
@@ -81,7 +82,15 @@ function PasswordToggle({ visible, onToggle, label }) {
 }
 
 function LoginPage({ onSuccess, onBack }) {
-  const { signIn, signUp, signInSocial, signInDemo, loadError, loadErrorMessage } = useAuth()
+  const {
+    signIn,
+    signUp,
+    signInSocial,
+    signInTelegramSession,
+    signInDemo,
+    loadError,
+    loadErrorMessage,
+  } = useAuth()
   const { t } = useAppSettings()
   const [mode, setMode] = useState('signIn')
   const [fullName, setFullName] = useState('')
@@ -95,50 +104,103 @@ function LoginPage({ onSuccess, onBack }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [pendingSocialAuth, setPendingSocialAuth] = useState(null)
-  const [showTelegramPreview, setShowTelegramPreview] = useState(false)
-  const telegramWidgetRef = useRef(null)
-  const authCallbacksRef = useRef({ signInSocial, onSuccess })
+  const [telegramLogin, setTelegramLogin] = useState(null)
+  const [telegramMessage, setTelegramMessage] = useState('')
+  const [telegramError, setTelegramError] = useState('')
+  const [telegramStopped, setTelegramStopped] = useState(false)
+  const [isTelegramStarting, setIsTelegramStarting] = useState(false)
+  const authCallbacksRef = useRef({ signInSocial, signInTelegramSession, onSuccess })
 
   useEffect(() => {
-    authCallbacksRef.current = { signInSocial, onSuccess }
-  }, [signInSocial, onSuccess])
+    authCallbacksRef.current = { signInSocial, signInTelegramSession, onSuccess }
+  }, [signInSocial, signInTelegramSession, onSuccess])
 
   useEffect(() => {
-    if (!canUseTelegramWidget || !telegramWidgetRef.current) return undefined
-
-    window.onTelegramAuth = (telegramUser) => {
-      setError('')
-      setNotice('')
-      setPendingSocialAuth(null)
-      void completeSocialSignIn('telegram', { authData: telegramUser })
-    }
-
-    const script = document.createElement('script')
-    script.src = 'https://telegram.org/js/telegram-widget.js?22'
-    script.async = true
-    script.setAttribute('data-telegram-login', telegramBotUsername)
-    script.setAttribute('data-size', 'large')
-    script.setAttribute('data-request-access', 'write')
-    script.setAttribute('data-radius', '8')
-    script.setAttribute('data-onauth', 'onTelegramAuth(user)')
-    script.onerror = () => setError('Telegram tugmasini yuklab boʻlmadi. Sayt domeni Telegram bot sozlamalarida ruxsat etilganini tekshiring.')
-    telegramWidgetRef.current.replaceChildren()
-    telegramWidgetRef.current.appendChild(script)
-
-    return () => {
-      script.remove()
-      delete window.onTelegramAuth
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!showTelegramPreview) return undefined
+    if (!telegramLogin) return undefined
     function handleEscape(event) {
-      if (event.key === 'Escape') setShowTelegramPreview(false)
+      if (event.key === 'Escape') {
+        setTelegramLogin(null)
+        setTelegramStopped(false)
+      }
     }
     window.addEventListener('keydown', handleEscape)
     return () => window.removeEventListener('keydown', handleEscape)
-  }, [showTelegramPreview])
+  }, [telegramLogin])
+
+  useEffect(() => {
+    if (!telegramLogin || telegramStopped) return undefined
+    let active = true
+    let timeoutId
+    const token = telegramLogin.token
+
+    async function pollTelegramLogin() {
+      try {
+        const response = await fetch('/api/telegram', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'poll', token }),
+        })
+        const result = await response.json().catch(() => null)
+        if (!response.ok) throw new Error(result?.error || 'Telegram holatini tekshirib boʻlmadi.')
+        if (!active) return
+
+        if (result?.status === 'approved') {
+          setTelegramMessage('Tasdiqlandi. BookNow hisobingizga kiritilmoqda…')
+          setTelegramError('')
+          setIsSubmitting(true)
+          try {
+            const callbacks = authCallbacksRef.current
+            await callbacks.signInTelegramSession(token)
+            if (!active) return
+            setTelegramLogin(null)
+            callbacks.onSuccess()
+          } catch (loginError) {
+            if (!active) return
+            setTelegramError(
+              loginError instanceof Error
+                ? loginError.message
+                : 'Telegram orqali kirish yakunlanmadi.',
+            )
+            setTelegramStopped(true)
+          } finally {
+            if (active) setIsSubmitting(false)
+          }
+          return
+        }
+
+        if (['expired', 'rejected', 'consumed'].includes(result?.status)) {
+          setTelegramError(
+            result.status === 'expired'
+              ? 'Soʻrov muddati tugadi. Qaytadan urinib koʻring.'
+              : 'Bu Telegram kirish soʻrovi endi ishlamaydi.',
+          )
+          setTelegramStopped(true)
+          return
+        }
+        setTelegramMessage(
+          result?.status === 'processing'
+            ? 'Telegram tasdigʻi qabul qilindi. Hisobingizga kirish yakunlanmoqda…'
+            : 'Telegram botda Start tugmasini bosing. Tasdiqlangach, saytga avtomatik kirasiz.',
+        )
+      } catch (pollError) {
+        if (active) {
+          setTelegramMessage(
+            pollError instanceof Error
+              ? pollError.message
+              : 'Ulanishda muammo. Qayta tekshirilmoqda…',
+          )
+        }
+      }
+
+      if (active) timeoutId = window.setTimeout(pollTelegramLogin, 1500)
+    }
+
+    void pollTelegramLogin()
+    return () => {
+      active = false
+      window.clearTimeout(timeoutId)
+    }
+  }, [telegramLogin, telegramStopped])
 
   function resetMessages() {
     setError('')
@@ -252,17 +314,45 @@ function LoginPage({ onSuccess, onBack }) {
 
   function showSocialAuthNotice(provider) {
     setError('')
-    setNotice(
-      provider === 'Google'
-        ? 'Google uchun VITE_GOOGLE_CLIENT_ID sozlamasini kiriting va saytingiz manzilini Google Console’da ruxsat eting.'
-        : 'Telegram uchun VITE_TELEGRAM_BOT_USERNAME va API serverda TELEGRAM_BOT_TOKEN sozlamalarini kiriting.',
-    )
+    if (provider === 'Google') {
+      setNotice('Google uchun VITE_GOOGLE_CLIENT_ID sozlamasini kiriting va saytingiz manzilini Google Console’da ruxsat eting.')
+    }
   }
 
-  function showTelegramAuthInfo() {
-    setShowTelegramPreview(true)
+  async function startTelegramLogin() {
     setError('')
     setNotice('')
+    setTelegramError('')
+    setTelegramMessage('Telegram kirish soʻrovi yaratilmoqda…')
+    setIsTelegramStarting(true)
+    const popup = window.open('about:blank', '_blank')
+    if (popup) popup.opener = null
+    try {
+      const token = createTelegramLoginToken()
+      const response = await fetch('/api/telegram', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'start', token }),
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(result?.error || 'Telegram kirish soʻrovini yaratib boʻlmadi.')
+      const url = `https://t.me/${telegramBotUsername}?start=login_${token}`
+      setTelegramLogin({ token, url })
+      setTelegramStopped(false)
+      setTelegramMessage('Telegram botda Start tugmasini bosing. Tasdiqlangach, saytga avtomatik kirasiz.')
+      if (popup && !popup.closed) popup.location.replace(url)
+    } catch (startError) {
+      if (popup && !popup.closed) popup.close()
+      setTelegramError(
+        startError instanceof Error
+          ? startError.message
+          : 'Telegram orqali kirishni boshlash amalga oshmadi.',
+      )
+      setTelegramStopped(true)
+      setTelegramLogin({ token: '', url: '' })
+    } finally {
+      setIsTelegramStarting(false)
+    }
   }
 
   return (
@@ -447,47 +537,63 @@ function LoginPage({ onSuccess, onBack }) {
                 <span>Google orqali davom etish</span>
               </button>
             )}
-          {canUseTelegramWidget
-            ? <div className="auth-provider-widget auth-telegram-widget" ref={telegramWidgetRef} />
-            : (
-              <button
-                type="button"
-                className="auth-social-button"
-                onClick={isTelegramLocalhost ? showTelegramAuthInfo : () => showSocialAuthNotice('Telegram')}
-                disabled={isSubmitting}
-              >
-                <TelegramMark />
-                <span>Telegram orqali davom etish</span>
-              </button>
-            )}
+          <button
+            type="button"
+            className="auth-social-button"
+            onClick={startTelegramLogin}
+            disabled={isSubmitting || isTelegramStarting}
+          >
+            <TelegramMark />
+            <span>{isTelegramStarting ? 'Telegram ochilmoqda…' : 'Telegram orqali kirish'}</span>
+          </button>
         </div>
 
-        {showTelegramPreview && (
+        {telegramLogin && (
           <div
             className="auth-telegram-modal-backdrop"
             role="presentation"
             onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setShowTelegramPreview(false)
+              if (event.target === event.currentTarget) {
+                setTelegramLogin(null)
+                setTelegramStopped(false)
+              }
             }}
           >
             <section
               className="auth-telegram-modal"
               role="dialog"
               aria-modal="true"
-              aria-labelledby="telegram-preview-title"
+              aria-labelledby="telegram-login-title"
             >
               <span className="auth-telegram-modal-icon"><TelegramMark /></span>
-              <h2 id="telegram-preview-title">Telegram orqali davom etish</h2>
-              <p>
-                Telegram Login Widget localhost domenida ishlamaydi. Haqiqiy kirish HTTPS
-                saytingiz Telegram bot sozlamalarida ruxsat etilgach avtomatik faollashadi.
-              </p>
+              <h2 id="telegram-login-title">Telegram orqali kirish</h2>
+              <p role={telegramError ? 'alert' : 'status'}>{telegramError || telegramMessage}</p>
+              {telegramLogin.url && (
+                <a className="auth-submit auth-telegram-open" href={telegramLogin.url} target="_blank" rel="noreferrer">
+                  Telegram botni ochish
+                </a>
+              )}
+              {telegramStopped && telegramLogin.token && (
+                <button
+                  type="button"
+                  className="auth-submit"
+                  onClick={() => {
+                    setTelegramError('')
+                    setTelegramStopped(false)
+                  }}
+                >
+                  Qayta tekshirish
+                </button>
+              )}
               <button
                 type="button"
-                className="auth-submit"
-                onClick={() => setShowTelegramPreview(false)}
+                className="auth-telegram-cancel"
+                onClick={() => {
+                  setTelegramLogin(null)
+                  setTelegramStopped(false)
+                }}
               >
-                Tushunarli
+                Bekor qilish
               </button>
             </section>
           </div>

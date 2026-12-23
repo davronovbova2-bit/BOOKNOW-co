@@ -34,4 +34,16 @@ To select a business location on Google Maps, set `VITE_GOOGLE_MAPS_API_KEY` in 
    Replace the email before running. The migration's RLS policies and privileged RPCs use this database role. Never place a Supabase `service_role` key in a `VITE_` variable.
 4. Configure `VITE_TELEGRAM_BOT_USERNAME` to the bot username (without or with `@`) for order deep links. Ad orders are priced and created server-side as pending; the link is a payment-bot foundation, not a live payment/invoice integration. Admin approval activates the paid placement. A future bot webhook must use a server-side secret and may call `approve_ad_order` with its service-role JWT only after independently verifying Telegram payment.
 
+## Telegram bot login and webhook
+
+1. Apply `supabase/migrations/telegram_bot_auth.sql`. Login challenge rows are intentionally protected by RLS and accessible only to the server-side service role; do not disable RLS or grant `anon`/`authenticated` access to these bearer tokens.
+2. In Vercel Project Settings, configure the server-only variables `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Add `BOOKNOW_ALLOWED_ORIGINS` as a comma-separated list if the site uses additional domains. `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` can be used as URL/public-key fallbacks, but the service-role key and Telegram bot token must never use a `VITE_` name or be included in client code. Use a high-entropy webhook secret containing only letters, digits, `_`, or `-`.
+3. Register the webhook once, substituting the server-side values without committing them:
+
+   ```text
+   https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook?url=https://booknow-co.vercel.app/api/telegram&secret_token=<TELEGRAM_WEBHOOK_SECRET>
+   ```
+
+4. The Login page creates a short-lived, random challenge through `/api/telegram`; the bot approves it from a verified webhook update, and the server exchanges it for a one-time Supabase Auth magic-link token. For local testing, use `vercel dev` so `/api/telegram` is available; plain `vite` does not run Vercel functions.
+
 The initial ad price schedule is 10,000 UZS / 7 days, 40,000 UZS / 30 days, and 520,000 UZS / 365 days. The admin revenue metric is accepted booking value, not platform commission or verified cash collected.

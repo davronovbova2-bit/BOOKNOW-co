@@ -415,7 +415,7 @@ function App() {
     return () => {
       document.removeEventListener('visibilitychange', recoverAfterReturn)
       window.removeEventListener('focus', recoverAfterReturn)
-``    }
+    }
   }, [])
 
   useEffect(() => {

@@ -326,42 +326,21 @@ export function AuthProvider({ children }) {
 
   async function signInSocial(provider, credential) {
     requireSupabase()
-    if (!['google', 'telegram'].includes(provider)) {
+    if (provider !== 'google') {
       throw new TypeError('Kirish usuli yaroqsiz.')
     }
 
-    const phone = provider === 'google'
-      ? normalizeUzbekMobilePhone(credential?.phone || '')
-      : ''
-    if (provider === 'google' && !phone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
+    const phone = normalizeUzbekMobilePhone(credential?.phone || '')
+    if (!phone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
 
-    let authUser
-    if (provider === 'google') {
-      const { data, error } = await supabase.auth.signInWithIdToken({
-        provider: 'google',
-        token: credential?.credential,
-      })
-      if (error) throw error
-      authUser = data.user
-    } else {
-      const { data: telegramResult, error: telegramError } = await supabase.functions.invoke(
-        'telegram-auth',
-        { body: { authData: credential?.authData } },
-      )
-      if (telegramError) throw new Error('Telegram kirishi sozlanmagan yoki tasdiqlanmadi.')
-      if (!telegramResult?.email || !telegramResult?.token_hash) {
-        throw new Error('Telegram serveridan yaroqsiz javob olindi.')
-      }
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: telegramResult.email,
-        token_hash: telegramResult.token_hash,
-        type: 'magiclink',
-      })
-      if (error) throw error
-      authUser = data.user
-    }
+    const { data, error } = await supabase.auth.signInWithIdToken({
+      provider: 'google',
+      token: credential?.credential,
+    })
+    if (error) throw error
+    const authUser = data.user
 
-    if (!authUser) throw new Error('Ijtimoiy akkaunt orqali kirish yakunlanmadi.')
+    if (!authUser) throw new Error('Google akkaunti orqali kirish yakunlanmadi.')
     await ensureUserProfile(authUser)
     const metadata = authUser.user_metadata || {}
     const names = getNameParts(metadata.full_name || '')
@@ -387,6 +366,50 @@ export function AuthProvider({ children }) {
     setUser(nextUser)
     writeCachedUser(nextUser)
     setLoadError(false)
+    return nextUser
+  }
+
+  async function signInTelegramSession(token) {
+    requireSupabase()
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+      throw new Error('Telegram kirish tokeni yaroqsiz.')
+    }
+
+    const deadline = Date.now() + 60000
+    let result
+    while (Date.now() < deadline) {
+      const response = await fetch('/api/telegram', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'complete', token }),
+      })
+      result = await response.json().catch(() => null)
+      if (response.status === 202 && ['pending', 'processing'].includes(result?.status)) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500))
+        continue
+      }
+      if (!response.ok || result?.status !== 'approved' || !result.email || !result.token_hash) {
+        throw new Error(result?.error || 'Telegram kirishini yakunlab boʻlmadi.')
+      }
+      break
+    }
+    if (!result?.email || !result?.token_hash) throw new Error('Telegram kirish soʻrovining vaqti tugadi.')
+
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: result.email,
+      token_hash: result.token_hash,
+      type: 'magiclink',
+    })
+    if (error) throw error
+    if (!data.user) throw new Error('Telegram orqali Supabase sessiyasi ochilmadi.')
+
+    const nextUser = await ensureUserProfile(data.user)
+    userRef.current = nextUser
+    setUser(nextUser)
+    writeCachedUser(nextUser)
+    setLoadError(false)
+    setLoadErrorMessage('')
+    setIsLoading(false)
     return nextUser
   }
 
@@ -440,6 +463,7 @@ export function AuthProvider({ children }) {
         signIn,
         signUp,
         signInSocial,
+        signInTelegramSession,
         signInDemo,
         signOut,
         updateUser,
