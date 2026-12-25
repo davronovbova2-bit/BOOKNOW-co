@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GoogleOAuthProvider } from '@react-oauth/google'
+import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.jsx'
 import { AppSettingsProvider } from './context/AppSettingsContext.jsx'
@@ -11,15 +12,17 @@ import { ProfileProvider } from './context/ProfileProvider.jsx'
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || ''
 
 const app = (
-  <AppSettingsProvider>
-    <AuthProvider>
-      <BusinessProvider>
-        <ProfileProvider>
-          <App />
-        </ProfileProvider>
-      </BusinessProvider>
-    </AuthProvider>
-  </AppSettingsProvider>
+  <BrowserRouter>
+    <AppSettingsProvider>
+      <AuthProvider>
+        <BusinessProvider>
+          <ProfileProvider>
+            <App />
+          </ProfileProvider>
+        </BusinessProvider>
+      </AuthProvider>
+    </AppSettingsProvider>
+  </BrowserRouter>
 )
 
 createRoot(document.getElementById('root')).render(

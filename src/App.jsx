@@ -29,6 +29,7 @@ import { supabase } from './lib/supabase.js'
 import { getSupportAdminProfile } from './utils/support-admin.js'
 
 const BusinessAdminPage = lazy(() => import('./components/BusinessAdminPage.jsx'))
+const CreateBusinessPage = lazy(() => import('./components/CreateBusiness.jsx'))
 const superAdminEmail = import.meta.env.VITE_SUPER_ADMIN_EMAIL || ''
 const tutorialSeenStorageKey = 'booknow_tutorial_seen'
 const publicAdsStorageKey = 'booknow.public-ads'
@@ -991,20 +992,28 @@ function App() {
               onOpenTutorial={() => setShowTutorial(true)}
             />
           ) : activeNav === 'Business Admin' ? (
-            <BusinessPageErrorBoundary key="business-admin">
-              <Suspense fallback={<div className="business-loading" role="status">{t('business.loading')}</div>}>
-                <BusinessAdminPage
-                  categories={activeCategories}
-                  businessId={businessId}
-                  authLoading={authLoading}
-                  onBack={() => handleNavigation('Home')}
-                  onOpenBusiness={openBusiness}
-                  onCloseBusiness={closeBusiness}
-                  onChat={openChat}
-                  onBuyAds={() => openAdRequest(businessId)}
-                />
-              </Suspense>
-            </BusinessPageErrorBoundary>
+            window.location.pathname === '/business-create' ? (
+              <BusinessPageErrorBoundary key="create-business">
+                <Suspense fallback={<div className="business-loading" role="status">{t('business.loading')}</div>}>
+                  <CreateBusinessPage />
+                </Suspense>
+              </BusinessPageErrorBoundary>
+            ) : (
+              <BusinessPageErrorBoundary key="business-admin">
+                <Suspense fallback={<div className="business-loading" role="status">{t('business.loading')}</div>}>
+                  <BusinessAdminPage
+                    categories={activeCategories}
+                    businessId={businessId}
+                    authLoading={authLoading}
+                    onBack={() => handleNavigation('Home')}
+                    onOpenBusiness={openBusiness}
+                    onCloseBusiness={closeBusiness}
+                    onChat={openChat}
+                    onBuyAds={() => openAdRequest(businessId)}
+                  />
+                </Suspense>
+              </BusinessPageErrorBoundary>
+            )
           ) : activeNav === 'Advertisement' ? (
             <AdvertisementPage
               initialBusinessId={adRequestBusinessId}

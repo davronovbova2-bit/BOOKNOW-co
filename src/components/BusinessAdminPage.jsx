@@ -125,7 +125,7 @@ function BusinessAdminPage({ businessId, categories = exploreCategories, authLoa
             <h2>{t('business.myBusinesses')}</h2>
             <p>{t('business.myBusinessesHint')}</p>
           </div>
-          <span>{t('business.businessCount', { count: ownedBusinesses.length })}</span>
+          <span>{t('business.businessCount', { count: safeBusinesses.length })}</span>
         </div>
         {safeBusinesses.length ? (
           <div className="business-owned-list">

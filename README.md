@@ -50,4 +50,6 @@ To select a business location on Google Maps, set `VITE_GOOGLE_MAPS_API_KEY` in 
 
 Apply `supabase/migrations/fix_all_permissions.sql` after `supabase/migrations/final_complete_backend.sql` if business, booking, chat, or profile writes fail. The repair preserves row-level security and grants access to the owning authenticated user and related participants only. Do not disable RLS or make receipts public; doing so would expose customer profile, booking, chat, and payment data. Business images and avatars are publicly readable; receipt uploads remain private and scoped to the authenticated owner.
 
+Apply `supabase/migrations/20261225161100_business_approval_status.sql` and `supabase/migrations/20261225161200_business_profile_insert_policy.sql` after the backend migration to enable the streamlined business form’s approved status and safe self-profile upsert.
+
 The initial ad price schedule is 10,000 UZS / 7 days, 40,000 UZS / 30 days, and 520,000 UZS / 365 days. The admin revenue metric is accepted booking value, not platform commission or verified cash collected.

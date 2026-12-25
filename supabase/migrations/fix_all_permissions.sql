@@ -71,6 +71,7 @@ create table if not exists public.businesses (
   open_time time not null default '09:00',
   close_time time not null default '18:00',
   business_listing boolean not null default true,
+  status text not null default 'approved',
   is_active boolean not null default true,
   is_verified boolean not null default false,
   is_featured boolean not null default false,
@@ -114,6 +115,7 @@ alter table public.businesses
   add column if not exists open_time time not null default '09:00',
   add column if not exists close_time time not null default '18:00',
   add column if not exists business_listing boolean not null default true,
+  add column if not exists status text not null default 'approved',
   add column if not exists is_active boolean not null default true,
   add column if not exists is_verified boolean not null default false,
   add column if not exists is_featured boolean not null default false,
@@ -383,6 +385,13 @@ alter table public.business_payment_details enable row level security;
 create policy fix_profiles_select_self_or_admin on public.profiles
   for select to authenticated
   using (id = (select auth.uid()) or (select public.fix_all_permissions_is_admin()));
+create policy fix_profiles_insert_self on public.profiles
+  for insert to authenticated
+  with check (
+    id = (select auth.uid())
+    and role = 'customer'
+    and not is_banned
+  );
 create policy fix_profiles_update_self_or_admin on public.profiles
   for update to authenticated
   using (id = (select auth.uid()) or (select public.fix_all_permissions_is_admin()))
@@ -562,7 +571,7 @@ revoke all on public.profiles, public.businesses, public.spots, public.bookings,
   from anon, authenticated;
 
 grant select on public.businesses, public.spots, public.reviews to anon, authenticated;
-grant select, update on public.profiles to authenticated;
+grant select, insert, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.businesses, public.spots to authenticated;
 grant select, insert on public.bookings to authenticated;
 grant update (status) on public.bookings to authenticated;
