@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import CategorySection from './components/CategorySection.jsx'
 import AdvertisementPage from './components/AdvertisementPage.jsx'
@@ -140,6 +140,33 @@ function getInitialDestination(isAuthenticated) {
   return '/'
 }
 
+class BusinessPageErrorBoundary extends Component {
+  state = { hasError: false }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error('Business page render failed:', error, errorInfo)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <section className="section-page" role="alert">
+          <h1>Biznes sahifasini ochib bo‘lmadi</h1>
+          <p className="business-form-error">
+            Sahifada xatolik yuz berdi. Bosh sahifaga qaytib, qayta urinib ko‘ring.
+          </p>
+          <a className="business-apply-button" href="/">Bosh sahifaga qaytish</a>
+        </section>
+      )
+    }
+    return this.props.children
+  }
+}
+
 function App() {
   const { t, settings, updateSetting } = useAppSettings()
   const { profile, isRegistered, role: profileRole } = useProfile()
@@ -251,6 +278,15 @@ function App() {
         }
         setPendingDestination(new URLSearchParams(search).get('next') || '/')
         setActiveNav('Login')
+        setBookingVenueId(null)
+        setBusinessId(null)
+        setChatUserId(null)
+        setChatVenueId(null)
+        return
+      }
+
+      if (pathname === '/business-create' && !isAuthenticated) {
+        setActiveNav('Business Admin')
         setBookingVenueId(null)
         setBusinessId(null)
         setChatUserId(null)
@@ -952,17 +988,20 @@ function App() {
               onOpenTutorial={() => setShowTutorial(true)}
             />
           ) : activeNav === 'Business Admin' ? (
-            <Suspense fallback={<div className="business-loading" role="status">{t('business.loading')}</div>}>
-              <BusinessAdminPage
-                categories={activeCategories}
-                businessId={businessId}
-                onBack={() => handleNavigation('Home')}
-                onOpenBusiness={openBusiness}
-                onCloseBusiness={closeBusiness}
-                onChat={openChat}
-                onBuyAds={() => openAdRequest(businessId)}
-              />
-            </Suspense>
+            <BusinessPageErrorBoundary key="business-admin">
+              <Suspense fallback={<div className="business-loading" role="status">{t('business.loading')}</div>}>
+                <BusinessAdminPage
+                  categories={activeCategories}
+                  businessId={businessId}
+                  authLoading={authLoading}
+                  onBack={() => handleNavigation('Home')}
+                  onOpenBusiness={openBusiness}
+                  onCloseBusiness={closeBusiness}
+                  onChat={openChat}
+                  onBuyAds={() => openAdRequest(businessId)}
+                />
+              </Suspense>
+            </BusinessPageErrorBoundary>
           ) : activeNav === 'Advertisement' ? (
             <AdvertisementPage
               initialBusinessId={adRequestBusinessId}

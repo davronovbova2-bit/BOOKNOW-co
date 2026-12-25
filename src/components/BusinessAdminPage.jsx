@@ -3,6 +3,7 @@ import { exploreCategories } from '../data/discover.js'
 import { useAppSettings } from '../context/AppSettingsContext.jsx'
 import { useBusinesses } from '../context/BusinessContext.js'
 import { useProfile } from '../context/ProfileContext.js'
+import { useAuth } from '../context/AuthContext.js'
 import Icon from './Icon.jsx'
 import SectionPageHeader from './SectionPageHeader.jsx'
 import BusinessDashboardPage from './BusinessDashboardPage.jsx'
@@ -10,18 +11,44 @@ import BusinessSectionRequestPage from './BusinessSectionRequestPage.jsx'
 import BusinessSetupForm from './BusinessSetupForm.jsx'
 import ImageWithFallback from './ImageWithFallback.jsx'
 
-function BusinessAdminPage({ businessId, categories = exploreCategories, onBack, onOpenBusiness, onCloseBusiness, onChat, onBuyAds }) {
+function BusinessAdminPage({ businessId, categories = exploreCategories, authLoading = false, onBack, onOpenBusiness, onCloseBusiness, onChat, onBuyAds }) {
   const { t } = useAppSettings()
   const { ownedBusinesses, createBusiness, isLoading, loadError, loadErrorMessage } = useBusinesses()
   const { profile } = useProfile()
+  const { user, isAuthenticated } = useAuth()
+  const safeCategories = (Array.isArray(categories) ? categories : exploreCategories)
+    .filter((category) => category && typeof category.name === 'string')
+  const safeBusinesses = (Array.isArray(ownedBusinesses) ? ownedBusinesses : [])
+    .filter((business) => business && typeof business.id === 'string')
   const [selectedCategory, setSelectedCategory] = useState('')
   const [creating, setCreating] = useState(false)
   const [requestingSection, setRequestingSection] = useState(false)
   const [deleteNotice, setDeleteNotice] = useState(null)
-  const currentBusiness = ownedBusinesses.find((business) => business.id === businessId)
+  const currentBusiness = safeBusinesses.find((business) => business?.id === businessId)
 
   function requestNewSection() {
     setRequestingSection(true)
+  }
+
+  if (authLoading) {
+    return <div className="business-loading" role="status">{t('business.loading')}</div>
+  }
+
+  if (!isAuthenticated || !user?.id) {
+    return (
+      <section className="section-page business-admin-page" aria-label="Biznes yaratish">
+        <SectionPageHeader
+          eyebrow="BOOKNOW"
+          title="Biznes yaratish uchun tizimga kiring"
+          description="Biznesingizni qo‘shish va boshqarish uchun avval akkauntingizga kiring."
+          onBack={onBack}
+          backLabel="Orqaga"
+        />
+        <a className="business-apply-button" href="/login?next=%2Fbusiness-create">
+          Kirish va davom etish
+        </a>
+      </section>
+    )
   }
 
   async function submitBusiness(input) {
@@ -60,7 +87,7 @@ function BusinessAdminPage({ businessId, categories = exploreCategories, onBack,
     return (
       <BusinessSetupForm
         category={selectedCategory}
-        initialPhone={profile.phone}
+        initialPhone={profile?.phone || user?.phone || ''}
         onBack={() => {
           setCreating(false)
         }}
@@ -100,9 +127,9 @@ function BusinessAdminPage({ businessId, categories = exploreCategories, onBack,
           </div>
           <span>{t('business.businessCount', { count: ownedBusinesses.length })}</span>
         </div>
-        {ownedBusinesses.length ? (
+        {safeBusinesses.length ? (
           <div className="business-owned-list">
-            {ownedBusinesses.map((business) => (
+            {safeBusinesses.map((business) => (
               <button
                 className="business-owned-card"
                 key={business.id}
@@ -128,11 +155,11 @@ function BusinessAdminPage({ businessId, categories = exploreCategories, onBack,
           <h2>{t('business.categories')}</h2>
           <p>{t('business.categoryHint')}</p>
         </div>
-        <span>{t('business.categoryCount', { count: categories.length })}</span>
+        <span>{t('business.categoryCount', { count: safeCategories.length })}</span>
       </div>
 
       <div className="business-category-grid" aria-label={t('business.categories')}>
-        {categories.map((category, index) => {
+        {safeCategories.map((category, index) => {
           const isSelected = selectedCategory === category.name
           return (
             <button
