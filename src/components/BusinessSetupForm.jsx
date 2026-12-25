@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { exploreCategories } from '../data/discover.js'
 import { useAppSettings } from '../context/AppSettingsContext.jsx'
 import { getBusinessCategoryProfile } from '../data/business-categories.js'
 import { getBookingTemplateForCategory } from '../data/bookingTemplates.js'
@@ -40,6 +41,7 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
       : [],
     primaryOffers: Boolean(categoryProfileData.primaryOffers),
   }
+  const categoryImage = exploreCategories.find((item) => item.name === category)?.image || ''
   const needsBasePrice = requiresBusinessBasePrice(category)
   const hasPricingGroups = getBusinessPricingGroups(category).length > 0
   const [name, setName] = useState('')
@@ -274,7 +276,7 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
 
       <form className="business-setup-form" onSubmit={submit}>
         <div className="business-setup-category">
-          <ImageWithFallback src={image} alt="" />
+          <ImageWithFallback src={categoryImage} alt="" />
           <div>
             <span className="eyebrow">{t('business.bookingType')}</span>
             <strong>{t(`booking.template.${type}`)}</strong>
