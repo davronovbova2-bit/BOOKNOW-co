@@ -46,4 +46,8 @@ To select a business location on Google Maps, set `VITE_GOOGLE_MAPS_API_KEY` in 
 
 4. The Login page creates a short-lived, random challenge through `/api/telegram`; the bot approves it from a verified webhook update, and the server exchanges it for a one-time Supabase Auth magic-link token. For local testing, use `vercel dev` so `/api/telegram` is available; plain `vite` does not run Vercel functions.
 
+## Repairing app permissions and tables
+
+Apply `supabase/migrations/fix_all_permissions.sql` after `supabase/migrations/final_complete_backend.sql` if business, booking, chat, or profile writes fail. The repair preserves row-level security and grants access to the owning authenticated user and related participants only. Do not disable RLS or make receipts public; doing so would expose customer profile, booking, chat, and payment data. Business images and avatars are publicly readable; receipt uploads remain private and scoped to the authenticated owner.
+
 The initial ad price schedule is 10,000 UZS / 7 days, 40,000 UZS / 30 days, and 520,000 UZS / 365 days. The admin revenue metric is accepted booking value, not platform commission or verified cash collected.

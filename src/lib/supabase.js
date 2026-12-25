@@ -62,6 +62,19 @@ export const supabase = supabaseUrl && supabaseKey
     })
   : null
 
+export async function requireSupabaseAuthUser(expectedUserId) {
+  if (!supabase) {
+    throw new Error(getSupabaseConfigurationError() || 'Supabase sozlanmagan.')
+  }
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw error
+  const sessionUser = data.session?.user
+  if (!sessionUser?.id || sessionUser.id !== expectedUserId) {
+    throw new Error('Faol kirish sessiyasi topilmadi. Akkauntdan chiqib, qayta kiring.')
+  }
+  return sessionUser
+}
+
 export function getSupabaseConfigurationError() {
   if (!supabaseUrl) return 'VITE_SUPABASE_URL sozlanmagan.'
   if (!supabaseKey) return 'VITE_SUPABASE_PUBLISHABLE_KEY yoki VITE_SUPABASE_ANON_KEY sozlanmagan.'

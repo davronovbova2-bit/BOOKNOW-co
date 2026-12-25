@@ -10,7 +10,11 @@ import {
   uploadBusinessImages,
   removeUploadedBusinessImages,
 } from '../lib/business-images.js'
-import { getSupabaseConfigurationError, supabase } from '../lib/supabase.js'
+import {
+  getSupabaseConfigurationError,
+  requireSupabaseAuthUser,
+  supabase,
+} from '../lib/supabase.js'
 import {
   normalizeUzbekMobilePhone,
   UZBEK_MOBILE_PHONE_ERROR,
@@ -338,6 +342,7 @@ export function BusinessProvider({ children }) {
 
   async function createBusiness(input) {
     if (!user || user.isDemo) throw new Error('Biznes yaratish uchun haqiqiy akkauntga kiring.')
+    const authUser = await requireSupabaseAuthUser(user.id)
     const category = exploreCategories.find((item) => item.name === input.category)
       || (typeof input.category === 'string' ? { name: input.category } : null)
     const categoryProfile = getBusinessCategoryProfile(input.category)
@@ -409,7 +414,7 @@ export function BusinessProvider({ children }) {
     const businessId = createId()
     const business = {
       id: businessId,
-      ownerId: user.id,
+      ownerId: authUser.id,
       category: category.name,
       name,
       description: input.description.trim(),
@@ -437,7 +442,7 @@ export function BusinessProvider({ children }) {
       closeTime: input.closeTime,
       businessListing: true,
     }
-    const uploaded = await uploadBusinessImages(business, user.id, businessId)
+    const uploaded = await uploadBusinessImages(business, authUser.id, businessId)
     const { data, error } = await supabase
       .from('businesses')
       .insert(toBusinessRow(uploaded.business))
@@ -457,8 +462,9 @@ export function BusinessProvider({ children }) {
 
   async function updateBusiness(businessId, update) {
     if (!user || user.isDemo) throw new Error('Biznesni yangilash uchun haqiqiy akkauntga kiring.')
+    const authUser = await requireSupabaseAuthUser(user.id)
     const existing = businesses.find((business) => (
-      business.id === businessId && business.ownerId === user.id
+      business.id === businessId && business.ownerId === authUser.id
     ))
     if (!existing) throw new Error('Biznesni topib boʻlmadi.')
     if (update.image !== undefined && (
@@ -519,7 +525,7 @@ export function BusinessProvider({ children }) {
       throw new Error('Qoʻshimcha xizmatlar narxlarini tekshiring.')
     }
 
-    const uploaded = await uploadBusinessImages(nextBusiness, user.id, businessId)
+    const uploaded = await uploadBusinessImages(nextBusiness, authUser.id, businessId)
     const { data, error } = await supabase
       .from('businesses')
       .update(toBusinessRow(uploaded.business))
@@ -542,17 +548,18 @@ export function BusinessProvider({ children }) {
 
   async function deleteBusiness(businessId) {
     if (!user || user.isDemo) throw new Error('Biznesni oʻchirish uchun haqiqiy akkauntga kiring.')
+    const authUser = await requireSupabaseAuthUser(user.id)
     const existing = businesses.find((business) => (
-      business.id === businessId && business.ownerId === user.id
+      business.id === businessId && business.ownerId === authUser.id
     ))
     if (!existing) throw new Error('Oʻchiriladigan biznes topilmadi.')
 
-    const imagePaths = getBusinessImagePaths(existing, user.id, businessId)
+    const imagePaths = getBusinessImagePaths(existing, authUser.id, businessId)
     const { data, error } = await supabase
       .from('businesses')
       .delete()
       .eq('id', businessId)
-      .eq('owner_id', user.id)
+      .eq('owner_id', authUser.id)
       .select('id')
       .maybeSingle()
     if (error) throw error
@@ -575,6 +582,7 @@ export function BusinessProvider({ children }) {
 
   async function createBooking(input) {
     if (!user || user.isDemo) throw new Error('Bandlov yuborish uchun haqiqiy akkauntga kiring.')
+    const authUser = await requireSupabaseAuthUser(user.id)
     const customerPhone = normalizeUzbekMobilePhone(input.phone || user.phone)
     if (!customerPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
     const business = businesses.find((item) => item.id === input.businessId)
@@ -585,9 +593,9 @@ export function BusinessProvider({ children }) {
 
     const bookingPayload = {
       business_id: business.id,
-      user_id: user.id,
+      user_id: authUser.id,
       owner_id: business.ownerId,
-      customer_id: user.id,
+      customer_id: authUser.id,
       customer_name: user.fullName || `${user.firstName} ${user.lastName}`.trim(),
       customer_phone: customerPhone,
       summary: input.summaryLines.join(' · '),
@@ -626,6 +634,7 @@ export function BusinessProvider({ children }) {
   async function updateBookingStatus(bookingId, status) {
     if (!user || user.isDemo) throw new Error('Bandlovni boshqarish uchun haqiqiy akkauntga kiring.')
     if (!supabase) throw new Error(getSupabaseConfigurationError())
+    await requireSupabaseAuthUser(user.id)
     if (!['accepted', 'confirmed', 'rejected', 'cancelled'].includes(status)) {
       throw new TypeError('Bandlov holati notoʻgʻri.')
     }

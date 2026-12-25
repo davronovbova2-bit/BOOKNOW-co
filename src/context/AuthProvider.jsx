@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { AuthContext } from './AuthContext.js'
-import { getSupabaseConfigurationError, supabase } from '../lib/supabase.js'
+import {
+  getSupabaseConfigurationError,
+  requireSupabaseAuthUser,
+  supabase,
+} from '../lib/supabase.js'
 import {
   normalizeUzbekMobilePhone,
   UZBEK_MOBILE_PHONE_ERROR,
@@ -418,6 +422,7 @@ export function AuthProvider({ children }) {
     if (!user || !nextUser || nextUser.id !== user.id) {
       throw new Error('Profilni yangilash uchun tizimga kiring.')
     }
+    const authUser = await requireSupabaseAuthUser(user.id)
     const normalizedPhone = normalizeUzbekMobilePhone(nextUser.phone)
     if (!normalizedPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
 
@@ -431,7 +436,7 @@ export function AuthProvider({ children }) {
         phone: normalizedPhone,
         avatar_url: nextUser.avatar || '',
       })
-      .eq('id', user.id)
+      .eq('id', authUser.id)
       .select('id, first_name, last_name, full_name, email, phone, avatar_url, role, is_banned')
       .single()
     if (error) throw error

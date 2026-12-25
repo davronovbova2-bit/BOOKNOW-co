@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
 import ImageWithFallback from './ImageWithFallback.jsx'
 import { useAuth } from '../context/AuthContext.js'
-import { supabase } from '../lib/supabase.js'
+import { requireSupabaseAuthUser, supabase } from '../lib/supabase.js'
 import { getUzbekPhoneTelHref } from '../utils/uzbek-mobile-phone.js'
 
 const maximumMediaBytes = 10 * 1024 * 1024
@@ -314,19 +314,23 @@ function ChatThread({ partnerId, venueId, initialPartner, onBackToChats }) {
     if (!content || sending || !user?.id || !partnerId || !supabase) return
     setSending(true)
     setError('')
-    const { error: sendError } = await supabase.from('messages').insert({
-      sender_id: user.id,
-      receiver_id: partnerId,
-      venue_id: venueId || null,
-      message_type: 'text',
-      content,
-    })
-    if (sendError) setError(sendError.message)
-    else {
+    try {
+      const authUser = await requireSupabaseAuthUser(user.id)
+      const { error: sendError } = await supabase.from('messages').insert({
+        sender_id: authUser.id,
+        receiver_id: partnerId,
+        venue_id: venueId || null,
+        message_type: 'text',
+        content,
+      })
+      if (sendError) throw sendError
       setDraft('')
       await loadThread()
+    } catch (sendError) {
+      setError(sendError instanceof Error ? sendError.message : 'Xabar yuborilmadi. Qayta urinib koʻring.')
+    } finally {
+      setSending(false)
     }
-    setSending(false)
   }
 
   async function uploadMedia(file, type, duration = null) {
@@ -340,36 +344,51 @@ function ChatThread({ partnerId, venueId, initialPartner, onBackToChats }) {
     }
     setSending(true)
     setError('')
-    const extension = file.name.split('.').pop()?.toLowerCase()
-      || (type === 'image' ? 'jpg' : 'webm')
-    const fileId = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`
-    const path = `${user.id}/${partnerId}/${fileId}.${extension}`
-    const { error: uploadError } = await supabase.storage
-      .from('chat-media')
-      .upload(path, file, { cacheControl: '3600', upsert: false, contentType: file.type })
-    if (uploadError) {
-      setError(uploadError.message)
-      setSending(false)
-      return
-    }
+    let path = ''
+    let uploaded = false
+    try {
+      const authUser = await requireSupabaseAuthUser(user.id)
+      const extension = file.name.split('.').pop()?.toLowerCase()
+        || (type === 'image' ? 'jpg' : 'webm')
+      const fileId = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`
+      path = `${authUser.id}/${partnerId}/${fileId}.${extension}`
+      const { error: uploadError } = await supabase.storage
+        .from('chat-media')
+        .upload(path, file, { cacheControl: '3600', upsert: false, contentType: file.type })
+      if (uploadError) throw uploadError
+      uploaded = true
 
-    const { data: publicUrlData } = supabase.storage.from('chat-media').getPublicUrl(path)
-    const { error: messageError } = await supabase.from('messages').insert({
-      sender_id: user.id,
-      receiver_id: partnerId,
-      venue_id: venueId || null,
-      message_type: type,
-      content: '',
-      media_url: publicUrlData.publicUrl,
-      audio_duration: duration,
-    })
-    if (messageError) {
-      const { error: removeError } = await supabase.storage.from('chat-media').remove([path])
-      setError(removeError
-        ? `${messageError.message} Media faylni tozalashda ham xato: ${removeError.message}`
-        : messageError.message)
-    } else await loadThread()
-    setSending(false)
+      const { data: publicUrlData } = supabase.storage.from('chat-media').getPublicUrl(path)
+      const { error: messageError } = await supabase.from('messages').insert({
+        sender_id: authUser.id,
+        receiver_id: partnerId,
+        venue_id: venueId || null,
+        message_type: type,
+        content: '',
+        media_url: publicUrlData.publicUrl,
+        audio_duration: duration,
+      })
+      if (messageError) throw messageError
+      await loadThread()
+    } catch (messageError) {
+      if (uploaded) {
+        let cleanupError
+        try {
+          const { error } = await supabase.storage.from('chat-media').remove([path])
+          cleanupError = error
+        } catch (error) {
+          cleanupError = error
+        }
+        const errorMessage = messageError instanceof Error ? messageError.message : 'Media xabar yuborilmadi.'
+        setError(cleanupError
+          ? `${errorMessage} Media faylni tozalashda ham xato: ${cleanupError.message}`
+          : errorMessage)
+      } else {
+        setError(messageError instanceof Error ? messageError.message : 'Media xabar yuborilmadi.')
+      }
+    } finally {
+      setSending(false)
+    }
   }
 
   async function chooseMedia(event) {

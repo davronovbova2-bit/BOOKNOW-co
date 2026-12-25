@@ -85,8 +85,15 @@ function EditProfileModal({ onClose }) {
       setIsSaving(true)
       await updateProfile({ ...form, phone })
       onClose()
-    } catch {
-      setSaveError('profile.saveError')
+    } catch (error) {
+      console.error('Could not save the profile:', error)
+      if (error?.code === '23505') {
+        setSaveError('Bu telefon raqami boshqa akkauntga biriktirilgan.')
+      } else if (error?.code === '42501') {
+        setSaveError('Kirish sessiyasi yoki ruxsat topilmadi. Akkauntdan chiqib, qayta kiring.')
+      } else {
+        setSaveError('Profil saqlanmadi. Internet aloqasini va kiritilgan maʼlumotlarni tekshirib, qayta urinib koʻring.')
+      }
     } finally {
       setIsSaving(false)
     }
