@@ -105,6 +105,17 @@ function TopBar({ activeNav, location, onLocationChange, onOpenNotifications, on
           )}
         </div>
 
+        <a
+          className="topbar-download-link"
+          href="/booknow.apk"
+          download="BookNow.apk"
+          aria-label={t('topbar.downloadApp')}
+          title={t('topbar.downloadApp')}
+        >
+          <Icon name="download" size={16} />
+          <span>{t('topbar.downloadApp')}</span>
+        </a>
+
         <button
           className="icon-button saved-places-button"
           aria-label={t('nav.savedPlaces')}
