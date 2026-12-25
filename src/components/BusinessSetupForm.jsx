@@ -166,7 +166,10 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
     event.preventDefault()
     if (isSubmitting) return
     setError('')
-    if (pendingImages.size) return
+    if (pendingImages.size) {
+      setError('Rasm hali tayyor emas. Yuklanish tugashini kuting.')
+      return
+    }
     if (!isValidUzbekMobilePhone(phone)) {
       setError(UZBEK_MOBILE_PHONE_ERROR)
       return
@@ -229,13 +232,15 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
         primaryOffers: categoryProfile.primaryOffers ? primaryOffers : [],
       })
     } catch (submitError) {
-      if (typeof submitError?.message === 'string') {
-        setError(submitError.message)
-      } else if (typeof submitError === 'string') {
-        setError(submitError)
-      } else {
-        setError(t('business.saveError'))
+      let errorMessage
+      try {
+        errorMessage = submitError?.message || JSON.stringify(submitError) || String(submitError)
+      } catch {
+        errorMessage = String(submitError)
       }
+      console.error('Business creation failed:', submitError)
+      window.alert(`Xato: ${errorMessage}`)
+      setError(errorMessage || t('business.saveError'))
     } finally {
       setIsSubmitting(false)
     }
@@ -467,7 +472,7 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
         {error && <p className="business-form-error" role="alert">{error}</p>}
         <div className="business-form-actions">
           <button className="business-secondary-button" type="button" disabled={isSubmitting} onClick={onBack}>{t('business.cancel')}</button>
-          <button className="business-apply-button" type="submit" disabled={pendingImages.size > 0 || isSubmitting}>
+          <button className="business-apply-button" type="submit" disabled={isSubmitting}>
             <Icon name="check" size={17} /> {t(isSubmitting ? 'business.saving' : 'business.create')}
           </button>
         </div>

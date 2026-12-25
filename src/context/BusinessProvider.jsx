@@ -359,6 +359,23 @@ export function BusinessProvider({ children }) {
     if (!ownerId || user?.isDemo) throw new Error('Biznes yaratish uchun haqiqiy akkauntga kiring.')
     const authUser = await requireSupabaseAuthUser(ownerId)
     const authenticatedOwnerId = authUser.id || ownerId
+    const { data: existingProfile, error: profileError } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id', authenticatedOwnerId)
+      .maybeSingle()
+    if (profileError) throw profileError
+    if (!existingProfile) {
+      const { error: ensureProfileError } = await supabase.rpc('ensure_user_profile')
+      if (ensureProfileError) throw ensureProfileError
+      const { data: ensuredProfile, error: verifyProfileError } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('id', authenticatedOwnerId)
+        .maybeSingle()
+      if (verifyProfileError) throw verifyProfileError
+      if (!ensuredProfile) throw new Error('Foydalanuvchi profili Supabase bazasida yaratilmagan.')
+    }
     const category = exploreCategories.find((item) => item.name === input.category)
       || (typeof input.category === 'string' ? { name: input.category } : null)
     const categoryProfile = getBusinessCategoryProfile(input.category)
@@ -459,15 +476,37 @@ export function BusinessProvider({ children }) {
       closeTime: input.closeTime,
       businessListing: true,
     }
-    const uploaded = await uploadBusinessImages(business, authenticatedOwnerId, businessId)
+    let uploadedBusiness = business
+    let uploadedPaths = []
+    try {
+      const uploaded = await uploadBusinessImages(business, authenticatedOwnerId, businessId)
+      uploadedBusiness = uploaded.business
+      uploadedPaths = uploaded.uploadedPaths
+    } catch (imageError) {
+      let errorMessage
+      try {
+        errorMessage = imageError?.message || JSON.stringify(imageError) || String(imageError)
+      } catch {
+        errorMessage = String(imageError)
+      }
+      console.error('Business image upload failed; continuing with the category placeholder:', imageError)
+      window.alert(`Xato: ${errorMessage}. Biznes standart rasm bilan saqlanmoqda.`)
+      uploadedBusiness = {
+        ...business,
+        image: category?.image || image,
+        images: [],
+        additionalServices: business.additionalServices.map((service) => ({ ...service, image: '' })),
+        primaryOffers: business.primaryOffers.map((offer) => ({ ...offer, image: '' })),
+      }
+    }
     const { data, error } = await supabase
       .from('businesses')
-      .insert(toBusinessRow(uploaded.business))
+      .insert(toBusinessRow(uploadedBusiness))
       .select('*')
       .single()
     if (error) {
       try {
-        await removeUploadedBusinessImages(uploaded.uploadedPaths)
+        await removeUploadedBusinessImages(uploadedPaths)
       } catch (cleanupError) {
         console.error('Could not clean up uploaded business images after insert failure:', cleanupError)
       }
