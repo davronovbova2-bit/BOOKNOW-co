@@ -25,8 +25,21 @@ import {
 
 function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
   const { t } = useAppSettings()
-  const { type } = getBookingTemplateForCategory(category)
-  const categoryProfile = getBusinessCategoryProfile(category)
+  const bookingTemplate = getBookingTemplateForCategory(category) || {}
+  const type = bookingTemplate.type || 'hourly_space'
+  const categoryProfileData = getBusinessCategoryProfile(category) || {}
+  const categoryProfile = {
+    ...categoryProfileData,
+    unit: categoryProfileData.unit || 'hour',
+    priceLabelKey: categoryProfileData.priceLabelKey || 'business.price.roomHour',
+    fields: Array.isArray(categoryProfileData.fields)
+      ? categoryProfileData.fields.filter(Boolean)
+      : [],
+    addOnSuggestions: Array.isArray(categoryProfileData.addOnSuggestions)
+      ? categoryProfileData.addOnSuggestions
+      : [],
+    primaryOffers: Boolean(categoryProfileData.primaryOffers),
+  }
   const needsBasePrice = requiresBusinessBasePrice(category)
   const hasPricingGroups = getBusinessPricingGroups(category).length > 0
   const [name, setName] = useState('')
@@ -34,7 +47,9 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
   const [pendingImages, setPendingImages] = useState(() => new Set())
   const [description, setDescription] = useState('')
   const [location, setLocation] = useState(null)
-  const [phone, setPhone] = useState(() => formatUzbekPhoneInput(initialPhone || ''))
+  const [phone, setPhone] = useState(() => formatUzbekPhoneInput(
+    typeof initialPhone === 'string' ? initialPhone : '',
+  ))
   const [priceUzs, setPriceUzs] = useState('')
   const [pricing, setPricing] = useState(() => createBusinessPricingState(category, { isNew: true }))
   const [openTime, setOpenTime] = useState('09:00')
@@ -89,7 +104,7 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
 
   function toggleConfigurationOption(fieldId, value) {
     setConfiguration((current) => {
-      const selected = current[fieldId] || []
+      const selected = Array.isArray(current[fieldId]) ? current[fieldId] : []
       return {
         ...current,
         [fieldId]: selected.includes(value)
@@ -101,6 +116,7 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
 
   function renderCategoryField(field) {
     const value = configuration[field.id]
+    const options = Array.isArray(field.options) ? field.options : []
     if (field.type === 'checkbox') {
       return (
         <label className="business-config-check" key={field.id}>
@@ -119,11 +135,11 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
         <fieldset className="business-config-options" key={field.id}>
           <legend>{t(field.labelKey)}</legend>
           <div>
-            {field.options.map((option) => (
+            {options.map((option) => (
               <label className="business-config-check" key={option}>
                 <input
                   type="checkbox"
-                  checked={value.includes(option)}
+                  checked={(Array.isArray(value) ? value : []).includes(option)}
                   onChange={() => toggleConfigurationOption(field.id, option)}
                 />
                 <span>{option}</span>
@@ -138,8 +154,8 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
       return (
         <label className="business-form-field" key={field.id}>
           <span>{t(field.labelKey)}</span>
-          <select value={value} onChange={(event) => setConfiguration((current) => ({ ...current, [field.id]: event.target.value }))}>
-            {field.options.map((option) => <option value={option} key={option}>{option}</option>)}
+          <select value={value || ''} onChange={(event) => setConfiguration((current) => ({ ...current, [field.id]: event.target.value }))}>
+            {options.map((option) => <option value={option} key={option}>{option}</option>)}
           </select>
         </label>
       )

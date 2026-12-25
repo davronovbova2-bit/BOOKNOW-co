@@ -141,10 +141,10 @@ function getInitialDestination(isAuthenticated) {
 }
 
 class BusinessPageErrorBoundary extends Component {
-  state = { hasError: false }
+  state = { hasError: false, error: null }
 
-  static getDerivedStateFromError() {
-    return { hasError: true }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error }
   }
 
   componentDidCatch(error, errorInfo) {
@@ -153,12 +153,15 @@ class BusinessPageErrorBoundary extends Component {
 
   render() {
     if (this.state.hasError) {
+      const errorMessage = this.state.error?.message
+        || String(this.state.error || 'Xatolik tafsiloti mavjud emas.')
       return (
         <section className="section-page" role="alert">
           <h1>Biznes sahifasini ochib bo‘lmadi</h1>
           <p className="business-form-error">
             Sahifada xatolik yuz berdi. Bosh sahifaga qaytib, qayta urinib ko‘ring.
           </p>
+          <pre className="business-form-error">{errorMessage}</pre>
           <a className="business-apply-button" href="/">Bosh sahifaga qaytish</a>
         </section>
       )
