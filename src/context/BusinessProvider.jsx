@@ -27,7 +27,7 @@ const legacyBusinessCacheKey = 'booknow_cached_venues'
 const businessColumns = [
   'id', 'owner_id', 'category', 'name', 'description', 'phone', 'address',
   'location', 'latitude', 'longitude', 'place_id', 'map_url', 'price_uzs',
-  'unit', 'image_url', 'rating', 'distance', 'outdoor', 'available_today',
+  'unit', 'image_url', 'images', 'rating', 'distance', 'outdoor', 'available_today',
   'configuration', 'pricing', 'additional_services', 'primary_offers',
   'open_time', 'close_time', 'created_at', 'business_listing', 'is_active',
   'is_verified', 'is_featured',
@@ -98,6 +98,18 @@ function writeBusinessCache(userId, nextBusinesses, nextBookings) {
   }
 }
 
+function readCachedOwnerId() {
+  try {
+    const raw = window.localStorage.getItem('booknow.auth.user')
+      || window.localStorage.getItem('booknow_user')
+    const cachedUser = raw ? JSON.parse(raw) : null
+    return typeof cachedUser?.id === 'string' ? cachedUser.id : ''
+  } catch (error) {
+    console.warn('Could not read the cached BookNow account for business creation:', error)
+    return ''
+  }
+}
+
 function createId() {
   return window.crypto?.randomUUID
     ? window.crypto.randomUUID()
@@ -145,6 +157,7 @@ function fromBusinessRow(row) {
     price: Number(row.price_uzs),
     unit: row.unit || '',
     image: row.image_url,
+    images: Array.isArray(row.images) ? row.images : [],
     rating: Number(row.rating || 0),
     distance: Number(row.distance || 0),
     outdoor: Boolean(row.outdoor),
@@ -180,6 +193,7 @@ function toBusinessRow(business) {
     price_uzs: business.price,
     unit: business.unit,
     image_url: business.image,
+    images: Array.isArray(business.images) ? business.images : [],
     rating: business.rating || 0,
     distance: business.distance || 0,
     outdoor: Boolean(business.outdoor),
@@ -341,8 +355,10 @@ export function BusinessProvider({ children }) {
   }, [authLoading, userId])
 
   async function createBusiness(input) {
-    if (!user || user.isDemo) throw new Error('Biznes yaratish uchun haqiqiy akkauntga kiring.')
-    const authUser = await requireSupabaseAuthUser(user.id)
+    const ownerId = user?.id || readCachedOwnerId()
+    if (!ownerId || user?.isDemo) throw new Error('Biznes yaratish uchun haqiqiy akkauntga kiring.')
+    const authUser = await requireSupabaseAuthUser(ownerId)
+    const authenticatedOwnerId = authUser.id || ownerId
     const category = exploreCategories.find((item) => item.name === input.category)
       || (typeof input.category === 'string' ? { name: input.category } : null)
     const categoryProfile = getBusinessCategoryProfile(input.category)
@@ -414,7 +430,7 @@ export function BusinessProvider({ children }) {
     const businessId = createId()
     const business = {
       id: businessId,
-      ownerId: authUser.id,
+      ownerId: authenticatedOwnerId,
       category: category.name,
       name,
       description: input.description.trim(),
@@ -430,6 +446,7 @@ export function BusinessProvider({ children }) {
       price,
       unit: categoryProfile.unit,
       image,
+      images: [],
       rating: 0,
       distance: 0,
       outdoor: false,
@@ -442,21 +459,25 @@ export function BusinessProvider({ children }) {
       closeTime: input.closeTime,
       businessListing: true,
     }
-    const uploaded = await uploadBusinessImages(business, authUser.id, businessId)
+    const uploaded = await uploadBusinessImages(business, authenticatedOwnerId, businessId)
     const { data, error } = await supabase
       .from('businesses')
       .insert(toBusinessRow(uploaded.business))
       .select('*')
       .single()
     if (error) {
-      await removeUploadedBusinessImages(uploaded.uploadedPaths)
+      try {
+        await removeUploadedBusinessImages(uploaded.uploadedPaths)
+      } catch (cleanupError) {
+        console.error('Could not clean up uploaded business images after insert failure:', cleanupError)
+      }
       throw error
     }
 
     const createdBusiness = fromBusinessRow(data)
     const nextBusinesses = [createdBusiness, ...businesses]
     setBusinesses(nextBusinesses)
-    writeBusinessCache(user.id, nextBusinesses, bookings)
+    writeBusinessCache(authenticatedOwnerId, nextBusinesses, bookings)
     return createdBusiness
   }
 

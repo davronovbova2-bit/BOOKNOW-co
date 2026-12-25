@@ -171,10 +171,6 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
       setError(UZBEK_MOBILE_PHONE_ERROR)
       return
     }
-    if (!venueImage) {
-      setError(t('business.venueImageRequired'))
-      return
-    }
     if (needsBasePrice && (
       priceUzs === ''
       || !Number.isFinite(Number(priceUzs))
@@ -233,12 +229,10 @@ function BusinessSetupForm({ category, initialPhone, onBack, onCreate }) {
         primaryOffers: categoryProfile.primaryOffers ? primaryOffers : [],
       })
     } catch (submitError) {
-      if (submitError?.code === 'PGRST205') {
-        setError('Supabase bazasida kerakli jadval topilmadi. Migration SQL faylini Supabase SQL Editor’da ishga tushiring.')
+      if (typeof submitError?.message === 'string') {
+        setError(submitError.message)
       } else if (typeof submitError === 'string') {
         setError(submitError)
-      } else if (typeof submitError?.message === 'string') {
-        setError(submitError.message)
       } else {
         setError(t('business.saveError'))
       }
