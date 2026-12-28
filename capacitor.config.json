@@ -1,0 +1,9 @@
+{
+  "appId": "uz.booknow.app",
+  "appName": "BookNow",
+  "webDir": "dist",
+  "server": {
+    "url": "https://booknow-co.vercel.app",
+    "cleartext": true
+  }
+}

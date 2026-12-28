@@ -1,0 +1,74 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Add Android platform if needed
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Remove Capacitor template splash screen
+        run: |
+          sed -i \
+            's#android:theme="@style/AppTheme.NoActionBarLaunch"#android:theme="@style/AppTheme.NoActionBar"#' \
+            android/app/src/main/AndroidManifest.xml
+
+      - name: Apply BookNow launcher icon
+        run: |
+          icon_file="public/icons/icon-512.png"
+          if [ ! -f "$icon_file" ]; then
+            icon_file="$(find public -type f -iname '*.png' -print -quit)"
+          fi
+          if [ -z "$icon_file" ] || [ ! -f "$icon_file" ]; then
+            echo "No PNG icon was found under public/."
+            exit 1
+          fi
+
+          find android/app/src/main/res -type f \
+            \( -name 'ic_launcher.png' -o -name 'ic_launcher_round.png' \) \
+            -exec cp "$icon_file" {} \;
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../BookNow.apk
+
+      - name: Upload BookNow APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BookNow-APK
+          path: BookNow.apk
+          if-no-files-found: error
