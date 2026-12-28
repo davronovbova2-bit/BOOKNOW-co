@@ -46,6 +46,8 @@ jobs:
 
       - name: Apply BookNow launcher icon
         run: |
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+
           icon_file="public/booknow-icon.png"
           if [ ! -f "$icon_file" ]; then
             icon_file="public/icons/icon-512.png"
@@ -55,10 +57,16 @@ jobs:
             exit 1
           fi
 
-          for mipmap_dir in android/app/src/main/res/mipmap-*; do
+          for mipmap_dir in \
+            android/app/src/main/res/mipmap-mdpi \
+            android/app/src/main/res/mipmap-hdpi \
+            android/app/src/main/res/mipmap-xhdpi \
+            android/app/src/main/res/mipmap-xxhdpi \
+            android/app/src/main/res/mipmap-xxxhdpi; do
             [ -d "$mipmap_dir" ] || continue
             cp "$icon_file" "$mipmap_dir/ic_launcher.png"
             cp "$icon_file" "$mipmap_dir/ic_launcher_round.png"
+            cp "$icon_file" "$mipmap_dir/ic_launcher_foreground.png"
           done
 
       - name: Sync Capacitor Android project
