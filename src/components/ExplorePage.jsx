@@ -154,22 +154,26 @@ function ExplorePage({
         >
           <div className="search-place-image-wrap">
             <ImageWithFallback src={place.image} alt="" className="search-place-image" />
+            <span className="search-place-image-rating"><Icon name="star" size={12} /> {place.rating.toFixed(1)}</span>
+            <span className="search-place-price search-place-price-badge">
+              {place.price.toLocaleString('ru-RU')} {t('explore.currency')} / {t(`explore.unit.${place.unit}`)}
+            </span>
+            {place.isVerified && (
+              <span className="search-place-verified-badge" aria-label="Tasdiqlangan biznes">
+                <Icon name="check" size={14} />
+              </span>
+            )}
           </div>
           <div className="search-place-details">
             <div className="search-place-title-row">
               <h2>{place.name}</h2>
-              <span className="search-place-rating"><Icon name="star" size={12} /> {place.rating.toFixed(1)}</span>
             </div>
-            {place.isVerified && <span className="search-place-verified">Tasdiqlangan</span>}
             <p className="search-place-meta">
               <span>{t(`categoryName.${place.category}`)}</span>
               <span>{t('explore.distance', { distance: place.distance.toFixed(1) })}</span>
               {place.address && <span>{place.address}</span>}
               {(place.is_featured || vipBusinessIds.includes(place.id)) && <span className="search-place-vip">VIP</span>}
               {place.outdoor && <span>{t('explore.filter.outdoor')}</span>}
-            </p>
-            <p className="search-place-price">
-              {place.price.toLocaleString('ru-RU')} {t('explore.currency')} / {t(`explore.unit.${place.unit}`)}
             </p>
           </div>
         </a>

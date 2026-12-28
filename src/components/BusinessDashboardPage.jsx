@@ -276,14 +276,25 @@ function BusinessDashboardPage({ business, onBack, onChat, onBuyAds, onDeleted }
 
       <div className="business-dashboard-summary">
         {[
-          { key: 'pending', count: pendingCount },
-          { key: 'confirmed', count: confirmedCount },
-          { key: 'rejected', count: rejectedCount },
-          { key: 'cancelled', count: businessBookings.filter((booking) => booking.status === 'cancelled').length },
+          { key: 'pending', count: pendingCount, icon: 'clock' },
+          { key: 'confirmed', count: confirmedCount, icon: 'check' },
+          { key: 'rejected', count: rejectedCount, icon: 'close' },
+          { key: 'cancelled', count: businessBookings.filter((booking) => booking.status === 'cancelled').length, icon: 'close' },
         ].map((item) => (
           <div className="business-dashboard-stat" key={item.key}>
-            <strong>{item.count}</strong>
-            <span>{t(`business.bookingStatus.${item.key}`)}</span>
+            <div className="business-dashboard-stat-top">
+              <span className={`business-dashboard-stat-icon ${item.key}`}>
+                <Icon name={item.icon} size={16} />
+              </span>
+              <span className={`business-dashboard-stat-status ${item.key}`}>
+                {t(`business.bookingStatus.${item.key}`)}
+              </span>
+            </div>
+            <strong>{item.count.toLocaleString('ru-RU')}</strong>
+            <span className="business-dashboard-stat-label">{t('business.incomingBookings')}</span>
+            <button type="button" className="business-dashboard-stat-link" onClick={() => setActiveTab(item.key)}>
+              Batafsil ko‘rish <Icon name="arrowRight" size={14} />
+            </button>
           </div>
         ))}
       </div>
@@ -295,7 +306,7 @@ function BusinessDashboardPage({ business, onBack, onChat, onBuyAds, onDeleted }
             <p>{t('business.bookingRequestsHint')}</p>
           </div>
         </div>
-        <div className="business-booking-tabs" role="tablist" aria-label={t('business.incomingBookings')}>
+        <div className="business-booking-tabs no-scrollbar" role="tablist" aria-label={t('business.incomingBookings')}>
           {bookingTabs.map((tab) => (
             <button
               key={tab}

@@ -320,7 +320,7 @@ function SuperAdminPage({ onBack, onChat, onCreateBusiness }) {
         onBack={onBack}
         backLabel="Bosh sahifa"
       />
-      <nav className="super-admin-tabs" aria-label="Super Admin bo‘limlari">
+      <nav className="super-admin-tabs no-scrollbar" aria-label="Super Admin bo‘limlari">
         {tabs.map((tab) => (
           <button
             type="button"
@@ -341,17 +341,23 @@ function SuperAdminPage({ onBack, onChat, onCreateBusiness }) {
           {activeTab === 'overview' && (
             <section className="super-admin-metrics" aria-label="Platforma ko‘rsatkichlari">
               {[
-                ['Foydalanuvchilar', metrics.users, 'profile'],
-                ['Bizneslar', metrics.businesses, 'briefcase'],
-                ['Bronlar', metrics.bookings, 'calendar'],
-                ['Tasdiqlangan bronlar summasi', formatPrice(metrics.revenue), 'sparkle'],
-                ['Kutilayotgan reklamalar', metrics.pendingAds, 'info'],
-                ['Kutilayotgan bo‘limlar', metrics.pendingCategories, 'explore'],
-              ].map(([label, value, icon]) => (
-                <article className="super-admin-metric" key={label}>
-                  <span><Icon name={icon} size={18} /></span>
-                  <p>{label}</p>
-                  <strong>{value}</strong>
+                { key: 'users', label: 'Foydalanuvchilar', value: metrics.users, icon: 'profile', status: 'Jami', target: 'users' },
+                { key: 'businesses', label: 'Bizneslar', value: metrics.businesses, icon: 'briefcase', status: 'Jami', target: 'venues' },
+                { key: 'bookings', label: 'Bronlar', value: metrics.bookings, icon: 'calendar', status: 'Jami', target: 'users' },
+                { key: 'revenue', label: 'Tasdiqlangan bronlar summasi', value: formatPrice(metrics.revenue), icon: 'sparkle', status: 'UZS', target: 'ads' },
+                { key: 'pendingAds', label: 'Kutilayotgan reklamalar', value: metrics.pendingAds, icon: 'info', status: 'Kutilmoqda', target: 'ads' },
+                { key: 'pendingCategories', label: 'Kutilayotgan bo‘limlar', value: metrics.pendingCategories, icon: 'explore', status: 'Kutilmoqda', target: 'categories' },
+              ].map((metric) => (
+                <article className={`super-admin-metric metric-${metric.key}`} key={metric.key}>
+                  <div className="super-admin-metric-top">
+                    <span className="super-admin-metric-icon"><Icon name={metric.icon} size={18} /></span>
+                    <span className="super-admin-metric-status">{metric.status}</span>
+                  </div>
+                  <p>{metric.label}</p>
+                  <strong>{typeof metric.value === 'number' ? metric.value.toLocaleString('ru-RU') : metric.value}</strong>
+                  <button className="super-admin-metric-link" type="button" onClick={() => setActiveTab(metric.target)}>
+                    Batafsil ko‘rish <Icon name="arrowRight" size={14} />
+                  </button>
                 </article>
               ))}
             </section>

@@ -1,5 +1,5 @@
 {
-  "background_color": "#0B0D11",
+  "background_color": "#080A0E",
   "description": "Toshkentdagi joylar va taassurotlarni BOOKNOW bilan kashf eting.",
   "dir": "ltr",
   "display": "standalone",
@@ -9,7 +9,7 @@
   "scope": "/",
   "short_name": "BOOKNOW",
   "start_url": "/",
-  "theme_color": "#0B0D11",
+  "theme_color": "#080A0E",
   "icons": [
     {
       "src": "https://assets.vercel.com/image/upload/q_auto/front/favicon/vercel/apple-touch-icon-57x57.png",
