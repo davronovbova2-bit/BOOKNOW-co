@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { GoogleLogin } from '@react-oauth/google'
 import BookNowLogo from './BookNowLogo.jsx'
 import { useAuth } from '../context/AuthContext.js'
 import { useAppSettings } from '../context/AppSettingsContext.jsx'
@@ -9,7 +8,6 @@ import {
   UZBEK_MOBILE_PHONE_ERROR,
 } from '../utils/uzbek-mobile-phone.js'
 
-const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || ''
 const telegramBotUsername = (import.meta.env.VITE_TELEGRAM_BOT_USERNAME?.trim() || 'booknow_uz_bot')
   .replace(/^@/, '')
 
@@ -85,7 +83,7 @@ function LoginPage({ onSuccess, onBack }) {
   const {
     signIn,
     signUp,
-    signInSocial,
+    signInGoogleOAuth,
     signInTelegramSession,
     signInDemo,
     loadError,
@@ -103,17 +101,16 @@ function LoginPage({ onSuccess, onBack }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [pendingSocialAuth, setPendingSocialAuth] = useState(null)
   const [telegramLogin, setTelegramLogin] = useState(null)
   const [telegramMessage, setTelegramMessage] = useState('')
   const [telegramError, setTelegramError] = useState('')
   const [telegramStopped, setTelegramStopped] = useState(false)
   const [isTelegramStarting, setIsTelegramStarting] = useState(false)
-  const authCallbacksRef = useRef({ signInSocial, signInTelegramSession, onSuccess })
+  const authCallbacksRef = useRef({ signInTelegramSession, onSuccess })
 
   useEffect(() => {
-    authCallbacksRef.current = { signInSocial, signInTelegramSession, onSuccess }
-  }, [signInSocial, signInTelegramSession, onSuccess])
+    authCallbacksRef.current = { signInTelegramSession, onSuccess }
+  }, [signInTelegramSession, onSuccess])
 
   useEffect(() => {
     if (!telegramLogin) return undefined
@@ -260,21 +257,6 @@ function LoginPage({ onSuccess, onBack }) {
     }
   }
 
-  async function completeSocialSignIn(provider, credential) {
-    setError('')
-    setNotice('')
-    setIsSubmitting(true)
-    try {
-      const callbacks = authCallbacksRef.current
-      await callbacks.signInSocial(provider, credential)
-      callbacks.onSuccess()
-    } catch (socialError) {
-      setError(getSocialSignInErrorMessage(socialError))
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
   async function completeDemoSignIn() {
     resetMessages()
     setIsSubmitting(true)
@@ -290,32 +272,19 @@ function LoginPage({ onSuccess, onBack }) {
     }
   }
 
-  function handleGoogleSuccess(response) {
-    if (!response.credential) {
-      setError('Google akkauntidan tasdiqlovchi javob olinmadi.')
-      return
-    }
-    setPendingSocialAuth({ provider: 'google', credential: response.credential })
+  async function startGoogleSignIn() {
     setError('')
     setNotice('')
-  }
-
-  function continueWithSocialSignIn() {
     if (!isValidUzbekMobilePhone(phone)) {
       setError(UZBEK_MOBILE_PHONE_ERROR)
-      setNotice('')
       return
     }
-    void completeSocialSignIn(pendingSocialAuth.provider, {
-      credential: pendingSocialAuth.credential,
-      phone,
-    })
-  }
-
-  function showSocialAuthNotice(provider) {
-    setError('')
-    if (provider === 'Google') {
-      setNotice('Google uchun VITE_GOOGLE_CLIENT_ID sozlamasini kiriting va saytingiz manzilini Google Console’da ruxsat eting.')
+    setIsSubmitting(true)
+    try {
+      await signInGoogleOAuth(phone)
+    } catch (socialError) {
+      setError(getSocialSignInErrorMessage(socialError))
+      setIsSubmitting(false)
     }
   }
 
@@ -491,52 +460,17 @@ function LoginPage({ onSuccess, onBack }) {
           </button>
         </form>
 
-        {pendingSocialAuth && (
-          <div className="auth-social-phone-step">
-            <p className="auth-message" role="status">
-              Akkauntingiz tasdiqlandi. Telefon raqamingizni kiriting va davom eting.
-            </p>
-            <button
-              className="auth-submit"
-              type="button"
-              disabled={isSubmitting}
-              onClick={continueWithSocialSignIn}
-            >
-              {isSubmitting
-                ? 'Tekshirilmoqda…'
-                : `${pendingSocialAuth.provider === 'google' ? 'Google' : 'Telegram'} bilan davom etish`}
-            </button>
-          </div>
-        )}
-
         <div className="auth-divider"><span>Yoki tezkor kirish</span></div>
         <div className="auth-socials">
-          {googleClientId
-            ? (
-              <div className="auth-provider-widget auth-google-widget">
-                <GoogleLogin
-                  onSuccess={handleGoogleSuccess}
-                  onError={() => setError('Google orqali kirish amalga oshmadi. Qayta urinib koʻring.')}
-                  theme="filled_black"
-                  size="large"
-                  shape="rectangular"
-                  text="continue_with"
-                  width="190"
-                  locale="uz"
-                />
-              </div>
-            )
-            : (
-              <button
-                type="button"
-                className="auth-social-button"
-                onClick={() => showSocialAuthNotice('Google')}
-                disabled={isSubmitting}
-              >
-                <GoogleMark />
-                <span>Google orqali davom etish</span>
-              </button>
-            )}
+          <button
+            type="button"
+            className="auth-social-button"
+            onClick={startGoogleSignIn}
+            disabled={isSubmitting}
+          >
+            <GoogleMark />
+            <span>{isSubmitting ? 'Google ochilmoqda…' : 'Google orqali davom etish'}</span>
+          </button>
           <button
             type="button"
             className="auth-social-button"

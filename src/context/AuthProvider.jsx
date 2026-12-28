@@ -13,6 +13,7 @@ import {
 const validRoles = ['customer', 'venue_owner', 'super_admin']
 const cachedUserStorageKey = 'booknow.auth.user'
 const legacyCachedUserStorageKey = 'booknow_user'
+const pendingGooglePhoneStorageKey = 'booknow.auth.google.pending-phone'
 const authTimeoutMs = 2000
 
 function readCachedUser() {
@@ -144,7 +145,21 @@ export function AuthProvider({ children }) {
     }
 
     async function hydrateSessionUser(authUser, revision) {
-      const profilePromise = ensureUserProfile(authUser)
+      const profilePromise = (async () => {
+        const nextUser = await ensureUserProfile(authUser)
+        const pendingGooglePhone = window.sessionStorage.getItem(pendingGooglePhoneStorageKey)
+        if (authUser.app_metadata?.provider !== 'google' || !pendingGooglePhone) return nextUser
+
+        const normalizedPhone = normalizeUzbekMobilePhone(pendingGooglePhone)
+        if (!normalizedPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
+        const { error } = await supabase
+          .from('profiles')
+          .update({ phone: normalizedPhone })
+          .eq('id', authUser.id)
+        if (error) throw error
+        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+        return ensureUserProfile(authUser)
+      })()
       const nextUser = await withTimeout(profilePromise)
       if (nextUser && active && revision === sessionRevisionRef.current) {
         setCurrentUser(nextUser)
@@ -328,49 +343,22 @@ export function AuthProvider({ children }) {
     return nextUser
   }
 
-  async function signInSocial(provider, credential) {
+  async function signInGoogleOAuth(phone) {
     requireSupabase()
-    if (provider !== 'google') {
-      throw new TypeError('Kirish usuli yaroqsiz.')
-    }
-
-    const phone = normalizeUzbekMobilePhone(credential?.phone || '')
-    if (!phone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
-
-    const { data, error } = await supabase.auth.signInWithIdToken({
+    const normalizedPhone = normalizeUzbekMobilePhone(phone)
+    if (!normalizedPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
+    window.sessionStorage.setItem(pendingGooglePhoneStorageKey, normalizedPhone)
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      token: credential?.credential,
+      options: {
+        redirectTo: window.location.origin,
+        skipBrowserRedirect: false,
+      },
     })
-    if (error) throw error
-    const authUser = data.user
-
-    if (!authUser) throw new Error('Google akkaunti orqali kirish yakunlanmadi.')
-    await ensureUserProfile(authUser)
-    const metadata = authUser.user_metadata || {}
-    const names = getNameParts(metadata.full_name || '')
-    const profileChanges = {
-      first_name: metadata.first_name || names.firstName,
-      last_name: metadata.last_name || names.lastName,
-      full_name: metadata.full_name || `${names.firstName} ${names.lastName}`.trim(),
-      email: authUser.email || '',
+    if (error) {
+      window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+      throw error
     }
-    if (phone) profileChanges.phone = phone
-    if (metadata.avatar_url) profileChanges.avatar_url = metadata.avatar_url
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .update(profileChanges)
-      .eq('id', authUser.id)
-    if (profileError) {
-      await supabase.auth.signOut()
-      throw profileError
-    }
-
-    const nextUser = await ensureUserProfile(authUser)
-    userRef.current = nextUser
-    setUser(nextUser)
-    writeCachedUser(nextUser)
-    setLoadError(false)
-    return nextUser
   }
 
   async function signInTelegramSession(token) {
@@ -467,7 +455,7 @@ export function AuthProvider({ children }) {
         loadErrorMessage,
         signIn,
         signUp,
-        signInSocial,
+        signInGoogleOAuth,
         signInTelegramSession,
         signInDemo,
         signOut,
