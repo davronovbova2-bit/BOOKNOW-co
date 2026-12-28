@@ -24,10 +24,10 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '21'
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Build web app
         run: npm run build
@@ -46,18 +46,23 @@ jobs:
 
       - name: Apply BookNow launcher icon
         run: |
-          icon_file="public/icons/icon-512.png"
+          icon_file="public/booknow-icon.png"
           if [ ! -f "$icon_file" ]; then
-            icon_file="$(find public -type f -iname '*.png' -print -quit)"
+            icon_file="public/icons/icon-512.png"
           fi
           if [ -z "$icon_file" ] || [ ! -f "$icon_file" ]; then
             echo "No PNG icon was found under public/."
             exit 1
           fi
 
-          find android/app/src/main/res -type f \
-            \( -name 'ic_launcher.png' -o -name 'ic_launcher_round.png' \) \
-            -exec cp "$icon_file" {} \;
+          for mipmap_dir in android/app/src/main/res/mipmap-*; do
+            [ -d "$mipmap_dir" ] || continue
+            cp "$icon_file" "$mipmap_dir/ic_launcher.png"
+            cp "$icon_file" "$mipmap_dir/ic_launcher_round.png"
+          done
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
 
       - name: Build debug APK
         run: |
