@@ -5,6 +5,11 @@
   "webDir": "dist",
   "server": {
     "url": "https://booknow-co.vercel.app",
-    "cleartext": true
+    "cleartext": true,
+    "allowNavigation": [
+      "*.supabase.co",
+      "accounts.google.com",
+      "*.google.com"
+    ]
   }
 }

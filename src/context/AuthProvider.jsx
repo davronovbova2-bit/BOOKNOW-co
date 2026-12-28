@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
-import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { AuthContext } from './AuthContext.js'
 import {
@@ -289,12 +288,6 @@ export function AuthProvider({ children }) {
       if (handledUrls.has(url)) return
       handledUrls.add(url)
 
-      try {
-        await Browser.close()
-      } catch (error) {
-        console.warn('Could not close the OAuth browser after returning to BookNow:', error)
-      }
-
       if (!supabase) {
         console.error('Cannot complete the BookNow OAuth deep link without Supabase configuration.')
         window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
@@ -478,10 +471,10 @@ export function AuthProvider({ children }) {
         throw new Error('Google OAuth did not return a browser URL.')
       }
       try {
-        await Browser.open({ url: data.url })
-      } catch (browserError) {
+        window.open(data.url, '_blank')
+      } catch (openError) {
         window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
-        throw browserError
+        throw openError
       }
     }
   }
