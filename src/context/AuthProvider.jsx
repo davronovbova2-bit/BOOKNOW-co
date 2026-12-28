@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { App as CapacitorApp } from '@capacitor/app'
+import { Browser } from '@capacitor/browser'
+import { Capacitor } from '@capacitor/core'
 import { AuthContext } from './AuthContext.js'
 import {
   getSupabaseConfigurationError,
@@ -264,6 +267,114 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined
+
+    let active = true
+    let listenerHandle = null
+    const handledUrls = new Set()
+
+    async function handleOAuthCallback(url) {
+      if (!active || typeof url !== 'string' || !url.startsWith('uz.booknow.app://')) return
+
+      let callbackUrl
+      try {
+        callbackUrl = new URL(url)
+      } catch (error) {
+        console.error('Could not parse the BookNow OAuth deep link:', error)
+        return
+      }
+
+      if (callbackUrl.hostname !== 'auth' || callbackUrl.pathname !== '/callback') return
+      if (handledUrls.has(url)) return
+      handledUrls.add(url)
+
+      try {
+        await Browser.close()
+      } catch (error) {
+        console.warn('Could not close the OAuth browser after returning to BookNow:', error)
+      }
+
+      if (!supabase) {
+        console.error('Cannot complete the BookNow OAuth deep link without Supabase configuration.')
+        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+        return
+      }
+
+      let sessionError
+      try {
+        const code = callbackUrl.searchParams.get('code')
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code)
+          sessionError = error
+        } else {
+          const tokens = new URLSearchParams(callbackUrl.hash.replace(/^#/, ''))
+          const accessToken = tokens.get('access_token')
+          const refreshToken = tokens.get('refresh_token')
+          if (!accessToken || !refreshToken) {
+            console.error('The BookNow OAuth deep link did not contain a code or a complete session.')
+            window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+            return
+          }
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          })
+          sessionError = error
+        }
+      } catch (error) {
+        console.error('Could not establish a Supabase session from the BookNow OAuth deep link:', error)
+        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+        return
+      }
+
+      if (sessionError) {
+        console.error('Could not establish a Supabase session from the BookNow OAuth deep link:', sessionError)
+        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+        return
+      }
+
+      if (!active) return
+      window.history.replaceState({}, '', '/')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    }
+
+    async function registerDeepLinkListener() {
+      try {
+        listenerHandle = await CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+          void handleOAuthCallback(url).catch((error) => {
+            console.error('Could not process the BookNow OAuth deep link:', error)
+          })
+        })
+        if (!active) {
+          await listenerHandle.remove()
+          return
+        }
+      } catch (error) {
+        console.error('Could not register the BookNow OAuth deep-link listener:', error)
+        return
+      }
+
+      try {
+        const launchUrl = await CapacitorApp.getLaunchUrl()
+        if (active && launchUrl?.url) await handleOAuthCallback(launchUrl.url)
+      } catch (error) {
+        console.error('Could not read the BookNow app launch URL:', error)
+      }
+    }
+
+    void registerDeepLinkListener()
+
+    return () => {
+      active = false
+      if (listenerHandle) {
+        void listenerHandle.remove().catch((error) => {
+          console.error('Could not remove the BookNow OAuth deep-link listener:', error)
+        })
+      }
+    }
+  }, [])
+
   async function signUp({ fullName, phone, password }) {
     requireSupabase()
     const normalizedPhone = normalizeUzbekMobilePhone(phone)
@@ -348,16 +459,30 @@ export function AuthProvider({ children }) {
     const normalizedPhone = normalizeUzbekMobilePhone(phone)
     if (!normalizedPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
     window.sessionStorage.setItem(pendingGooglePhoneStorageKey, normalizedPhone)
-    const { error } = await supabase.auth.signInWithOAuth({
+    const isNative = Capacitor.isNativePlatform()
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.origin,
-        skipBrowserRedirect: false,
+        redirectTo: isNative ? 'uz.booknow.app://auth/callback' : window.location.origin,
+        skipBrowserRedirect: isNative,
       },
     })
     if (error) {
       window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
       throw error
+    }
+
+    if (isNative) {
+      if (!data.url) {
+        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+        throw new Error('Google OAuth did not return a browser URL.')
+      }
+      try {
+        await Browser.open({ url: data.url })
+      } catch (browserError) {
+        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+        throw browserError
+      }
     }
   }
 
