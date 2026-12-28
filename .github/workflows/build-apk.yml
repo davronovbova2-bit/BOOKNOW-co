@@ -46,27 +46,37 @@ jobs:
 
       - name: Apply BookNow launcher icon
         run: |
-          rm -rf android/app/src/main/res/mipmap-anydpi-v26
-
           icon_file="public/booknow-icon.png"
           if [ ! -f "$icon_file" ]; then
-            icon_file="public/icons/icon-512.png"
-          fi
-          if [ -z "$icon_file" ] || [ ! -f "$icon_file" ]; then
-            echo "No PNG icon was found under public/."
+            echo "Required launcher icon not found: $icon_file"
             exit 1
           fi
 
-          for mipmap_dir in \
-            android/app/src/main/res/mipmap-mdpi \
-            android/app/src/main/res/mipmap-hdpi \
-            android/app/src/main/res/mipmap-xhdpi \
-            android/app/src/main/res/mipmap-xxhdpi \
-            android/app/src/main/res/mipmap-xxxhdpi; do
-            [ -d "$mipmap_dir" ] || continue
+          res_dir="android/app/src/main/res"
+          mkdir -p "$res_dir/drawable" "$res_dir/values" "$res_dir/mipmap-anydpi-v26"
+          rm -f "$res_dir/drawable-v24/ic_launcher_foreground.xml"
+          cp "$icon_file" "$res_dir/drawable/ic_launcher_foreground.png"
+
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            mipmap_dir="$res_dir/mipmap-$density"
+            mkdir -p "$mipmap_dir"
             cp "$icon_file" "$mipmap_dir/ic_launcher.png"
             cp "$icon_file" "$mipmap_dir/ic_launcher_round.png"
-            cp "$icon_file" "$mipmap_dir/ic_launcher_foreground.png"
+          done
+
+          cat > "$res_dir/values/ic_launcher_background.xml" <<'EOF'
+          <resources><color name="ic_launcher_background">#0F1115</color></resources>
+          EOF
+
+          find "$res_dir/mipmap-anydpi-v26" -type f -name '*.png' -delete
+          for icon_name in ic_launcher ic_launcher_round; do
+            cat > "$res_dir/mipmap-anydpi-v26/$icon_name.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          EOF
           done
 
       - name: Sync Capacitor Android project
