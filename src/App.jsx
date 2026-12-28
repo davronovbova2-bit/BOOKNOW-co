@@ -19,7 +19,6 @@ import BookNowLogo from './components/BookNowLogo.jsx'
 import PaidAdsCarousel from './components/PaidAdsCarousel.jsx'
 import SuperAdminPage from './components/SuperAdminPage.jsx'
 import TopBar from './components/TopBar.jsx'
-import VenueEmptyState from './components/VenueEmptyState.jsx'
 import { exploreCategories } from './data/discover.js'
 import { useAppSettings } from './context/AppSettingsContext.jsx'
 import { useAuth } from './context/AuthContext.js'
@@ -87,17 +86,19 @@ function AppIntro() {
   )
 }
 
-function BusinessSkeleton() {
-  return (
-    <div className="business-skeleton" role="status" aria-label="Joylar yuklanmoqda">
-      <span className="business-skeleton-heading" />
-      <div className="business-skeleton-cards">
-        <span />
-        <span />
-        <span />
-      </div>
-    </div>
-  )
+function mergeCategoryDefinitions(categories = []) {
+  const merged = new Map(exploreCategories.map((category) => [category.name, category]))
+  categories.forEach((category) => {
+    if (!category?.name) return
+    const base = merged.get(category.name)
+    merged.set(category.name, {
+      ...base,
+      ...category,
+      image: category.image_url || category.image || base?.image || '',
+      icon: category.icon || base?.icon || 'sparkle',
+    })
+  })
+  return Array.from(merged.values())
 }
 
 const mobileNavigation = [
@@ -210,7 +211,7 @@ function App() {
   const homeSearchRef = useRef(null)
   const [todayTimestamp] = useState(() => Date.now())
   const [activeAds, setActiveAds] = useState(readCachedAds)
-  const [activeCategories, setActiveCategories] = useState([])
+  const [activeCategories, setActiveCategories] = useState(exploreCategories)
   const [supportError, setSupportError] = useState('')
   const pendingSupportRef = useRef(false)
   const supportHandlerRef = useRef(null)
@@ -472,10 +473,7 @@ function App() {
         return
       }
       if (active) {
-        setActiveCategories((data || []).map((category) => ({
-          name: category.name,
-          image: category.image_url || exploreCategories[0].image,
-        })))
+        setActiveCategories(mergeCategoryDefinitions(data || []))
       }
     }
     void loadCategories()
@@ -516,8 +514,14 @@ function App() {
   }, [])
 
   useEffect(() => {
-    document.title = `BOOKNOW — Discover ${location.split(',')[0]}`
-  }, [location])
+    const city = location.split(',')[0].trim()
+    const localizedCity = settings.language === 'uz-UZ' && city === 'Tashkent' ? 'Toshkent' : city
+    document.title = settings.language === 'uz-UZ'
+      ? `BOOKNOW — ${localizedCity}ni kashf eting`
+      : settings.language === 'ru-RU'
+        ? `BOOKNOW — Откройте для себя ${localizedCity}`
+        : `BOOKNOW — Discover ${localizedCity}`
+  }, [location, settings.language])
 
   function requireLogin(destination) {
     setPendingDestination(destination)
@@ -858,18 +862,19 @@ function App() {
   const publicBusinesses = businesses.filter((business) => (
     business.isActive !== false && business.businessListing !== false
   ))
-  const homeCategories = Array.from(new Set(publicBusinesses.map((business) => business.category)))
-    .map((listingCategory) => {
-      const category = activeCategories.find((item) => item.name === listingCategory)
-      const categoryBusiness = publicBusinesses.find((business) => business.category === listingCategory)
-      return {
-        ...category,
-        name: listingCategory,
-        image: category?.image || categoryBusiness?.image || '',
-        icon: 'explore',
-        count: publicBusinesses.filter((business) => business.category === listingCategory).length,
-      }
-    })
+  const knownCategoryNames = new Set(activeCategories.map((category) => category.name))
+  const homeCategories = mergeCategoryDefinitions([
+    ...activeCategories,
+    ...publicBusinesses
+      .filter((business) => !knownCategoryNames.has(business.category))
+      .map((business) => ({
+        name: business.category,
+        image: business.image,
+      })),
+  ]).map((category) => ({
+    ...category,
+    count: publicBusinesses.filter((business) => business.category === category.name).length,
+  }))
   const homeDate = new Intl.DateTimeFormat(settings.language, {
     weekday: 'long',
     month: 'long',
@@ -1080,22 +1085,18 @@ function App() {
                   onRequestAd={openAdRequest}
                 />
 
-                {businessesLoading ? (
-                  <BusinessSkeleton />
-                ) : businessesLoadError && publicBusinesses.length === 0 ? (
+                {businessesLoadError && publicBusinesses.length === 0 && (
                   <p className="business-form-error" role="alert">
                     {businessesLoadErrorMessage || t('business.loadError')}
                   </p>
-                ) : publicBusinesses.length === 0 ? (
-                  <VenueEmptyState onCreateBusiness={openBusinessCreate} />
-                ) : (
-                  <CategorySection
-                    categories={homeCategories.filter((category) => category.count > 0)}
-                    activeCategory={activeCategory}
-                    onSelect={openExplore}
-                    onOpenExplore={() => openExplore()}
-                  />
                 )}
+                <CategorySection
+                  categories={homeCategories}
+                  activeCategory={activeCategory}
+                  isLoading={businessesLoading}
+                  onSelect={openExplore}
+                  onOpenExplore={() => openExplore()}
+                />
 
                 <footer className="page-footer">
                   <span>BOOKNOW</span>

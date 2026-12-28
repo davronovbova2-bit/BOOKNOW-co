@@ -2,7 +2,7 @@ import Icon from './Icon.jsx'
 import { useAppSettings } from '../context/AppSettingsContext.jsx'
 import ImageWithFallback from './ImageWithFallback.jsx'
 
-function CategorySection({ categories, activeCategory, onSelect, onOpenExplore }) {
+function CategorySection({ categories, activeCategory, isLoading, onSelect, onOpenExplore }) {
   const { t } = useAppSettings()
   return (
     <section className="category-section" id="explore">
@@ -27,7 +27,13 @@ function CategorySection({ categories, activeCategory, onSelect, onOpenExplore }
             <span className="category-overlay" />
             <span className="category-icon"><Icon name={category.icon} size={17} /></span>
             <span className="category-name">{t(`categoryName.${category.name}`)}</span>
-            <span className="category-count">{t('category.places', { count: category.count })}</span>
+            <span className="category-count">
+              {isLoading
+                ? t('category.loading')
+                : category.count > 0
+                  ? t('category.places', { count: category.count })
+                  : t('category.comingSoon')}
+            </span>
           </button>
         ))}
       </div>

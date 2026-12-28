@@ -35,6 +35,20 @@ const iconPaths = {
   play: <path d="m8 5 11 7-11 7V5Z" />,
   pause: <><path d="M8 5v14M16 5v14" /></>,
   trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6" /></>,
+  football: <><circle cx="12" cy="12" r="9" /><path d="m12 7 3 2v4l-3 2-3-2V9l3-2Zm0 0V3m3 6 4-2m-4 6 3 4m-6 0-3 4m0-8-4-2" /></>,
+  tea: <><path d="M5 8h12v7a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8Zm12 2h2a2 2 0 1 1 0 4h-2M8 4c0 1 1 1 1 2m4-2c0 1 1 1 1 2" /></>,
+  restaurant: <><path d="M5 3v7m4-7v7M5 7h4m-2 3v11m8-18v18m0-18c3 2 4 5 4 8h-4" /></>,
+  coffee: <><path d="M5 8h12v7a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8Zm12 2h2a2 2 0 1 1 0 4h-2M8 3v2m4-2v2" /></>,
+  car: <><path d="m5 11 1.5-5h11L19 11l2 2v5h-2m-14 0H3v-5l2-2Zm0 0h14M7 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" /></>,
+  scissors: <><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="m8.2 8.2 12.3 12.3M8.2 15.8 20.5 3.5M12 12l-2 2" /></>,
+  hotel: <><path d="M3 19V6m0 9h18v4M3 11h7a3 3 0 0 1 3 3v1m0-3h5a3 3 0 0 1 3 3" /><path d="M6 8h3v3H6z" /></>,
+  film: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 4v16m10-16v16M3 9h4m-4 6h4m10-6h4m-4 6h4" /></>,
+  leaf: <><path d="M20 4c-9 0-15 3-15 10a6 6 0 0 0 6 6c7 0 9-7 9-16Z" /><path d="M4 21c3-5 7-8 12-11" /></>,
+  tennis: <><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6c3.4 2.2 5.8 4.6 8 8m4.8 4.8c-2.2-3.4-4.6-5.8-8-8M4 14c4.5-1 8-4.5 9-9m7 5c-1 4.5-4.5 8-9 9" /></>,
+  pool: <><path d="M3 7c2 0 2 2 4 2s2-2 4-2 2 2 4 2 2-2 4-2 2 2 2 2M3 13c2 0 2 2 4 2s2-2 4-2 2 2 4 2 2-2 4-2 2 2 2 2M3 19c2 0 2 2 4 2s2-2 4-2 2 2 4 2 2-2 4-2 2 2 2 2" /></>,
+  building: <><path d="M4 21V5l8-3 8 3v16M2 21h20M8 8h1m6 0h1M8 12h1m6 0h1M10 21v-5h4v5" /></>,
+  gamepad: <><path d="M7 8h10a4 4 0 0 1 3.8 2.8l1 3.3a3 3 0 0 1-4.7 3.2L14 15h-4l-3.1 2.3a3 3 0 0 1-4.7-3.2l1-3.3A4 4 0 0 1 7 8Z" /><path d="M7 11v4m-2-2h4m7-1h.01M18 14h.01" /></>,
+  clinic: <><path d="M12 21s-8-4-8-11V5l8-3 8 3v5c0 7-8 11-8 11Z" /><path d="M12 8v7m-3.5-3.5h7" /></>,
 }
 
 function Icon({ name, size = 18, className = '' }) {

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import Icon from './Icon.jsx'
 import { useAppSettings } from '../context/AppSettingsContext.jsx'
 import ImageWithFallback from './ImageWithFallback.jsx'
-import VenueEmptyState from './VenueEmptyState.jsx'
 
 const filters = ['all', 'today', 'outdoor', 'topRated']
 
@@ -90,11 +89,11 @@ function ExplorePage({
   const listedBusinesses = businesses.filter((business) => (
     business.isActive !== false && business.businessListing !== false
   ))
-  const availableCategories = categories.filter((category) => (
-    listedBusinesses.some((business) => business.category === category.name)
-  ))
+  const activeCategoryBusinessCount = activeCategory
+    ? listedBusinesses.filter((business) => business.category === activeCategory.name).length
+    : 0
   const categoriesToSearch = isAllCategories
-    ? availableCategories
+    ? categories
     : activeCategory
       ? [activeCategory]
       : []
@@ -186,6 +185,52 @@ function ExplorePage({
     )
   }
 
+  if (!activeCategory && !(isAllCategories && search.trim())) {
+    return (
+      <section className="explore-page" aria-labelledby="explore-title">
+        <header className="explore-page-header">
+          <button className="explore-back" onClick={onBack} aria-label={t('explore.back')}>
+            <Icon name="arrowLeft" size={18} />
+          </button>
+          <span>{t('explore.kicker')}</span>
+        </header>
+        <div className="explore-intro">
+          <h1 id="explore-title">{t('explore.title')}</h1>
+          <p>{t('explore.count', { count: categories.length })}</p>
+        </div>
+        {loadError && listedBusinesses.length === 0 && (
+          <p className="business-form-error" role="alert">
+            {loadErrorMessage || t('business.loadError')}
+          </p>
+        )}
+        <div className="explore-category-grid">
+          {categories.map((category) => (
+            <button
+              className="explore-category-card"
+              key={category.name}
+              onClick={() => onSelectCategory(category.name)}
+              aria-label={t('explore.openCategory', {
+                category: t(`categoryName.${category.name}`),
+              })}
+            >
+              <ImageWithFallback src={category.image} alt="" />
+              <span className="explore-category-shade" />
+              <span className="explore-category-icon"><Icon name={category.icon} size={17} /></span>
+              <span className="explore-category-name">{t(`categoryName.${category.name}`)}</span>
+              <span className="explore-category-count">
+                {isLoading
+                  ? t('category.loading')
+                  : category.count > 0
+                    ? t('category.places', { count: category.count })
+                    : t('category.comingSoon')}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
   if (isLoading) {
     return (
       <div className="business-skeleton" role="status" aria-label="Joylar yuklanmoqda">
@@ -205,48 +250,28 @@ function ExplorePage({
     </p>
   }
 
-  if (listedBusinesses.length === 0) {
+  if (!isAllCategories && activeCategory && activeCategoryBusinessCount === 0) {
     return (
       <section className="explore-page" aria-labelledby="explore-title">
         <header className="explore-page-header">
-          <button className="explore-back" onClick={onBack} aria-label={t('explore.back')}>
+          <button className="explore-back" onClick={backToCategories} aria-label={t('explore.backCategories')}>
             <Icon name="arrowLeft" size={18} />
           </button>
           <span>{t('explore.kicker')}</span>
         </header>
-        <VenueEmptyState onCreateBusiness={onCreateBusiness} />
-      </section>
-    )
-  }
-
-  if (!activeCategory && !(isAllCategories && search.trim())) {
-    return (
-      <section className="explore-page" aria-labelledby="explore-title">
-        <header className="explore-page-header">
-          <button className="explore-back" onClick={onBack} aria-label={t('explore.back')}>
-            <Icon name="arrowLeft" size={18} />
-          </button>
-          <span>{t('explore.kicker')}</span>
-        </header>
-        <div className="explore-intro">
-          <h1 id="explore-title">{t('explore.title')}</h1>
-          <p>{t('explore.count', { count: categories.length })}</p>
-        </div>
-        <div className="explore-category-grid">
-          {availableCategories.map((category) => (
-            <button
-              className="explore-category-card"
-              key={category.name}
-              onClick={() => onSelectCategory(category.name)}
-              aria-label={t('explore.openCategory', {
-                category: t(`categoryName.${category.name}`),
-              })}
-            >
-              <ImageWithFallback src={category.image} alt="" />
-              <span className="explore-category-shade" />
-              <span className="explore-category-name">{t(`categoryName.${category.name}`)}</span>
+        <div className="explore-category-empty">
+          <span className="explore-category-empty-icon"><Icon name={activeCategory.icon} size={25} /></span>
+          <p className="eyebrow">{t('category.empty.eyebrow')}</p>
+          <h1 id="explore-title">{t('category.empty.title')}</h1>
+          <p className="explore-category-empty-copy">{t('category.empty.description')}</p>
+          <div className="explore-category-empty-actions">
+            <button className="section-primary-button" onClick={onCreateBusiness}>
+              {t('category.empty.add')} <Icon name="arrowRight" size={15} />
             </button>
-          ))}
+            <button className="explore-empty-secondary" onClick={() => onSelectCategory('All')}>
+              {t('category.empty.explore')}
+            </button>
+          </div>
         </div>
       </section>
     )

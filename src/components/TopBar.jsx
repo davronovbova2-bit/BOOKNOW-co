@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { useState } from 'react'
 import Icon from './Icon.jsx'
 import { uzbekistanLocationGroups } from '../data/uzbekistan-location-groups.js'
@@ -16,6 +17,7 @@ function normalizeText(value) {
 function TopBar({ activeNav, location, onLocationChange, onOpenNotifications, onOpenSaved, onOpenProfile }) {
   const { t } = useAppSettings()
   const { profile, isRegistered } = useProfile()
+  const isNativeApp = Capacitor.isNativePlatform()
   const [isLocationOpen, setIsLocationOpen] = useState(false)
   const [locationQuery, setLocationQuery] = useState('')
 
@@ -105,16 +107,18 @@ function TopBar({ activeNav, location, onLocationChange, onOpenNotifications, on
           )}
         </div>
 
-        <a
-          className="topbar-download-link"
-          href="/booknow.apk"
-          download="BookNow.apk"
-          aria-label={t('topbar.downloadApp')}
-          title={t('topbar.downloadApp')}
-        >
-          <Icon name="download" size={16} />
-          <span>{t('topbar.downloadApp')}</span>
-        </a>
+        {!isNativeApp && (
+          <a
+            className="topbar-download-link"
+            href="/booknow.apk"
+            download="BookNow.apk"
+            aria-label={t('topbar.downloadApp')}
+            title={t('topbar.downloadApp')}
+          >
+            <Icon name="download" size={16} />
+            <span>{t('topbar.downloadApp')}</span>
+          </a>
+        )}
 
         <button
           className="icon-button saved-places-button"

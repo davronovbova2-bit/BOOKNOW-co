@@ -1,14 +1,15 @@
 {
-  "background_color": "#ffffff",
-  "description": "BOOKING PLACES",
+  "background_color": "#0B0D11",
+  "description": "Toshkentdagi joylar va taassurotlarni BOOKNOW bilan kashf eting.",
   "dir": "ltr",
   "display": "standalone",
+  "lang": "uz-UZ",
   "name": "BOOKNOW",
   "orientation": "any",
   "scope": "/",
   "short_name": "BOOKNOW",
   "start_url": "/",
-  "theme_color": "#FAFAFA",
+  "theme_color": "#0B0D11",
   "icons": [
     {
       "src": "https://assets.vercel.com/image/upload/q_auto/front/favicon/vercel/apple-touch-icon-57x57.png",

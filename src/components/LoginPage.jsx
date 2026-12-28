@@ -5,7 +5,6 @@ import { useAppSettings } from '../context/AppSettingsContext.jsx'
 import {
   formatUzbekPhoneInput,
   isValidUzbekMobilePhone,
-  UZBEK_MOBILE_PHONE_ERROR,
 } from '../utils/uzbek-mobile-phone.js'
 
 const telegramBotUsername = (import.meta.env.VITE_TELEGRAM_BOT_USERNAME?.trim() || 'booknow_uz_bot')
@@ -21,7 +20,7 @@ function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 }
 
-function getSocialSignInErrorMessage(error) {
+function getSocialSignInErrorMessage(error, t) {
   const message = typeof error === 'string'
     ? error
     : error && typeof error.message === 'string'
@@ -29,9 +28,9 @@ function getSocialSignInErrorMessage(error) {
       : ''
 
   if (error?.code === 'PGRST205' || message.includes("Could not find the table 'public.profiles'")) {
-    return 'Supabase bazasida public.profiles jadvali yoʻq. supabase/migrations papkasidagi migration SQL faylini Supabase SQL Editor’da ishga tushiring.'
+    return t('auth.profileTableMissing')
   }
-  return message || 'Ijtimoiy tarmoq orqali kirish amalga oshmadi.'
+  return message || t('auth.socialError')
 }
 
 function GoogleMark() {
@@ -138,11 +137,11 @@ function LoginPage({ onSuccess, onBack }) {
           body: JSON.stringify({ action: 'poll', token }),
         })
         const result = await response.json().catch(() => null)
-        if (!response.ok) throw new Error(result?.error || 'Telegram holatini tekshirib boʻlmadi.')
+        if (!response.ok) throw new Error(result?.error || t('auth.telegramCheckError'))
         if (!active) return
 
         if (result?.status === 'approved') {
-          setTelegramMessage('Tasdiqlandi. BookNow hisobingizga kiritilmoqda…')
+          setTelegramMessage(t('auth.telegramApproved'))
           setTelegramError('')
           setIsSubmitting(true)
           try {
@@ -156,7 +155,7 @@ function LoginPage({ onSuccess, onBack }) {
             setTelegramError(
               loginError instanceof Error
                 ? loginError.message
-                : 'Telegram orqali kirish yakunlanmadi.',
+                : t('auth.telegramLoginFailed'),
             )
             setTelegramStopped(true)
           } finally {
@@ -168,23 +167,23 @@ function LoginPage({ onSuccess, onBack }) {
         if (['expired', 'rejected', 'consumed'].includes(result?.status)) {
           setTelegramError(
             result.status === 'expired'
-              ? 'Soʻrov muddati tugadi. Qaytadan urinib koʻring.'
-              : 'Bu Telegram kirish soʻrovi endi ishlamaydi.',
+              ? t('auth.telegramExpired')
+              : t('auth.telegramUnavailable'),
           )
           setTelegramStopped(true)
           return
         }
         setTelegramMessage(
           result?.status === 'processing'
-            ? 'Telegram tasdigʻi qabul qilindi. Hisobingizga kirish yakunlanmoqda…'
-            : 'Telegram botda Start tugmasini bosing. Tasdiqlangach, saytga avtomatik kirasiz.',
+            ? t('auth.telegramProcessing')
+            : t('auth.telegramWaiting'),
         )
       } catch (pollError) {
         if (active) {
           setTelegramMessage(
             pollError instanceof Error
               ? pollError.message
-              : 'Ulanishda muammo. Qayta tekshirilmoqda…',
+              : t('auth.telegramRetrying'),
           )
         }
       }
@@ -197,7 +196,7 @@ function LoginPage({ onSuccess, onBack }) {
       active = false
       window.clearTimeout(timeoutId)
     }
-  }, [telegramLogin, telegramStopped])
+  }, [telegramLogin, telegramStopped, t])
 
   function resetMessages() {
     setError('')
@@ -214,31 +213,31 @@ function LoginPage({ onSuccess, onBack }) {
     resetMessages()
 
     if (mode === 'signUp' && fullName.trim().split(/\s+/).filter(Boolean).length < 2) {
-      setError('Ism va familiyangizni toʻliq kiriting.')
+      setError(t('auth.fullNameError'))
       return
     }
     if (mode === 'signUp' && !isValidUzbekMobilePhone(phone)) {
-      setError(UZBEK_MOBILE_PHONE_ERROR)
+      setError(t('auth.phoneError'))
       return
     }
     if (mode === 'signIn' && !isValidEmail(phone) && !isValidUzbekMobilePhone(phone)) {
-      setError(UZBEK_MOBILE_PHONE_ERROR)
+      setError(t('auth.phoneError'))
       return
     }
     if (!password) {
-      setError('Parolni kiriting.')
+      setError(t('auth.passwordRequired'))
       return
     }
     if (mode === 'signUp' && password.length < 8) {
-      setError('Parol kamida 8 ta belgidan iborat boʻlishi kerak.')
+      setError(t('auth.passwordMin'))
       return
     }
     if (mode === 'signUp' && password !== confirmPassword) {
-      setError('Parollar mos kelmadi.')
+      setError(t('auth.passwordMismatch'))
       return
     }
     if (mode === 'signUp' && !termsAccepted) {
-      setError('Davom etish uchun foydalanish shartlariga rozilik bildiring.')
+      setError(t('auth.termsRequired'))
       return
     }
 
@@ -251,7 +250,7 @@ function LoginPage({ onSuccess, onBack }) {
       }
       onSuccess()
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'Kirish amalga oshmadi. Qayta urinib koʻring.')
+      setError(submitError instanceof Error ? submitError.message : t('auth.loginFailed'))
     } finally {
       setIsSubmitting(false)
     }
@@ -266,7 +265,7 @@ function LoginPage({ onSuccess, onBack }) {
     } catch (demoError) {
       setError(demoError instanceof Error
         ? demoError.message
-        : 'Demo kirishi muvaffaqiyatsiz. Supabase Auth’da anonim kirishni yoqing.')
+        : t('auth.demoFailed'))
     } finally {
       setIsSubmitting(false)
     }
@@ -276,14 +275,14 @@ function LoginPage({ onSuccess, onBack }) {
     setError('')
     setNotice('')
     if (!isValidUzbekMobilePhone(phone)) {
-      setError(UZBEK_MOBILE_PHONE_ERROR)
+      setError(t('auth.phoneError'))
       return
     }
     setIsSubmitting(true)
     try {
       await signInGoogleOAuth(phone)
     } catch (socialError) {
-      setError(getSocialSignInErrorMessage(socialError))
+      setError(getSocialSignInErrorMessage(socialError, t))
       setIsSubmitting(false)
     }
   }
@@ -292,7 +291,7 @@ function LoginPage({ onSuccess, onBack }) {
     setError('')
     setNotice('')
     setTelegramError('')
-    setTelegramMessage('Telegram kirish soʻrovi yaratilmoqda…')
+    setTelegramMessage(t('auth.telegramCreating'))
     setIsTelegramStarting(true)
     const popup = window.open('about:blank', '_blank')
     if (popup) popup.opener = null
@@ -304,18 +303,18 @@ function LoginPage({ onSuccess, onBack }) {
         body: JSON.stringify({ action: 'start', token }),
       })
       const result = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(result?.error || 'Telegram kirish soʻrovini yaratib boʻlmadi.')
+      if (!response.ok) throw new Error(result?.error || t('auth.telegramRequestFailed'))
       const url = `https://t.me/${telegramBotUsername}?start=login_${token}`
       setTelegramLogin({ token, url })
       setTelegramStopped(false)
-      setTelegramMessage('Telegram botda Start tugmasini bosing. Tasdiqlangach, saytga avtomatik kirasiz.')
+      setTelegramMessage(t('auth.telegramWaiting'))
       if (popup && !popup.closed) popup.location.replace(url)
     } catch (startError) {
       if (popup && !popup.closed) popup.close()
       setTelegramError(
         startError instanceof Error
           ? startError.message
-          : 'Telegram orqali kirishni boshlash amalga oshmadi.',
+          : t('auth.telegramStartFailed'),
       )
       setTelegramStopped(true)
       setTelegramLogin({ token: '', url: '' })
@@ -327,19 +326,19 @@ function LoginPage({ onSuccess, onBack }) {
   return (
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="auth-title">
-        <button className="auth-brand" type="button" onClick={onBack} aria-label="Bosh sahifaga qaytish">
+        <button className="auth-brand" type="button" onClick={onBack} aria-label={t('auth.back')}>
           <BookNowLogo variant="login" />
         </button>
 
-        <p className="auth-eyebrow">BOOKNOW HISOBI</p>
-        <h1 id="auth-title">{mode === 'signIn' ? 'Xush kelibsiz' : 'Booknow’ga qoʻshiling'}</h1>
+        <p className="auth-eyebrow">{t('auth.eyebrow')}</p>
+        <h1 id="auth-title">{mode === 'signIn' ? t('auth.welcome') : t('auth.join')}</h1>
         <p className="auth-intro">
           {mode === 'signIn'
-            ? 'Davom etish uchun akkauntingizga kiring.'
-            : 'Joylarni bron qilish yoki biznesingizni joylashtirish uchun akkaunt yarating.'}
+            ? t('auth.loginIntro')
+            : t('auth.registerIntro')}
         </p>
 
-        <div className="auth-mode-switch" role="tablist" aria-label="Kirish yoki roʻyxatdan oʻtish">
+        <div className="auth-mode-switch" role="tablist" aria-label={t('auth.mode')}>
           <button
             type="button"
             role="tab"
@@ -347,7 +346,7 @@ function LoginPage({ onSuccess, onBack }) {
             className={mode === 'signIn' ? 'selected' : ''}
             onClick={() => changeMode('signIn')}
           >
-            Kirish
+            {t('auth.loginTab')}
           </button>
           <button
             type="button"
@@ -356,26 +355,26 @@ function LoginPage({ onSuccess, onBack }) {
             className={mode === 'signUp' ? 'selected' : ''}
             onClick={() => changeMode('signUp')}
           >
-            Roʻyxatdan oʻtish
+            {t('auth.registerTab')}
           </button>
         </div>
 
         <form className="auth-form" onSubmit={handleSubmit} noValidate>
           {mode === 'signUp' && (
             <label className="auth-field">
-              <span>Ism va Familiya</span>
+              <span>{t('auth.fullName')}</span>
               <input
                 autoComplete="name"
                 maxLength={120}
                 value={fullName}
                 onChange={(event) => setFullName(event.target.value)}
-                placeholder="Ism va familiyangiz"
+                placeholder={t('auth.fullNamePlaceholder')}
               />
             </label>
           )}
 
           <label className="auth-field">
-            <span>{mode === 'signIn' ? 'Email yoki telefon raqami' : 'Telefon raqami'}</span>
+            <span>{mode === 'signIn' ? t('auth.emailPhone') : t('auth.phone')}</span>
             <input
               required
               autoComplete={mode === 'signIn' ? 'username' : 'tel'}
@@ -386,24 +385,24 @@ function LoginPage({ onSuccess, onBack }) {
                 const value = event.target.value
                 setPhone(mode === 'signIn' && /[a-z@]/i.test(value) ? value : formatUzbekPhoneInput(value))
               }}
-              placeholder={mode === 'signIn' ? 'email@example.com yoki +998 (__) ___-__-__' : '+998 (__) ___-__-__'}
+              placeholder={mode === 'signIn' ? t('auth.emailPhonePlaceholder') : t('auth.phonePlaceholder')}
             />
           </label>
 
           <label className="auth-field">
-            <span>Parol</span>
+            <span>{t('auth.password')}</span>
             <span className="auth-password-input">
               <input
                 autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="Parolingiz"
+                placeholder={t('auth.passwordPlaceholder')}
               />
               <PasswordToggle
                 visible={showPassword}
                 onToggle={() => setShowPassword((current) => !current)}
-                label={showPassword ? 'Parolni yashirish' : 'Parolni koʻrsatish'}
+                label={showPassword ? t('auth.passwordHide') : t('auth.passwordShow')}
               />
             </span>
           </label>
@@ -411,19 +410,19 @@ function LoginPage({ onSuccess, onBack }) {
           {mode === 'signUp' && (
             <>
               <label className="auth-field">
-                <span>Parolni tasdiqlash</span>
+                <span>{t('auth.confirmPassword')}</span>
                 <span className="auth-password-input">
                   <input
                     autoComplete="new-password"
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(event) => setConfirmPassword(event.target.value)}
-                    placeholder="Parolni qayta kiriting"
+                    placeholder={t('auth.confirmPasswordPlaceholder')}
                   />
                   <PasswordToggle
                     visible={showConfirmPassword}
                     onToggle={() => setShowConfirmPassword((current) => !current)}
-                    label={showConfirmPassword ? 'Parolni yashirish' : 'Parolni koʻrsatish'}
+                    label={showConfirmPassword ? t('auth.passwordHide') : t('auth.passwordShow')}
                   />
                 </span>
               </label>
@@ -433,7 +432,7 @@ function LoginPage({ onSuccess, onBack }) {
                   checked={termsAccepted}
                   onChange={(event) => setTermsAccepted(event.target.checked)}
                 />
-                <span>Foydalanish shartlari va maxfiylik qoidalariga roziman.</span>
+                <span>{t('auth.terms')}</span>
               </label>
             </>
           )}
@@ -442,25 +441,29 @@ function LoginPage({ onSuccess, onBack }) {
             <button
               className="auth-forgot"
               type="button"
-              onClick={() => setNotice('Parolni tiklash xizmati hozircha ulanmagan.')}
+              onClick={() => setNotice(t('auth.resetUnavailable'))}
             >
-              Parolni unutdingizmi?
+              {t('auth.forgotPassword')}
             </button>
           )}
 
           {(error || loadError) && (
             <p className="auth-message error" role="alert">
-              {error || loadErrorMessage || 'Supabase sozlamalarini tekshiring va qayta urinib koʻring.'}
+              {error || loadErrorMessage || t('auth.connectionError')}
             </p>
           )}
           {notice && <p className="auth-message" role="status">{notice}</p>}
 
           <button className="auth-submit" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Tekshirilmoqda…' : mode === 'signIn' ? 'Kirish' : 'Akkaunt yaratish'}
+            {isSubmitting
+              ? t('auth.loading')
+              : mode === 'signIn'
+                ? t('auth.loginTab')
+                : t('auth.registerSubmit')}
           </button>
         </form>
 
-        <div className="auth-divider"><span>Yoki tezkor kirish</span></div>
+        <div className="auth-divider"><span>{t('auth.quickSignIn')}</span></div>
         <div className="auth-socials">
           <button
             type="button"
@@ -469,7 +472,7 @@ function LoginPage({ onSuccess, onBack }) {
             disabled={isSubmitting}
           >
             <GoogleMark />
-            <span>{isSubmitting ? 'Google ochilmoqda…' : 'Google orqali davom etish'}</span>
+            <span>{isSubmitting ? t('auth.googleLoading') : t('auth.googleContinue')}</span>
           </button>
           <button
             type="button"
@@ -478,7 +481,7 @@ function LoginPage({ onSuccess, onBack }) {
             disabled={isSubmitting || isTelegramStarting}
           >
             <TelegramMark />
-            <span>{isTelegramStarting ? 'Telegram ochilmoqda…' : 'Telegram orqali kirish'}</span>
+            <span>{isTelegramStarting ? t('auth.telegramLoading') : t('auth.telegramContinue')}</span>
           </button>
         </div>
 
@@ -500,11 +503,11 @@ function LoginPage({ onSuccess, onBack }) {
               aria-labelledby="telegram-login-title"
             >
               <span className="auth-telegram-modal-icon"><TelegramMark /></span>
-              <h2 id="telegram-login-title">Telegram orqali kirish</h2>
+              <h2 id="telegram-login-title">{t('auth.telegramContinue')}</h2>
               <p role={telegramError ? 'alert' : 'status'}>{telegramError || telegramMessage}</p>
               {telegramLogin.url && (
                 <a className="auth-submit auth-telegram-open" href={telegramLogin.url} target="_blank" rel="noreferrer">
-                  Telegram botni ochish
+                  {t('auth.telegramOpen')}
                 </a>
               )}
               {telegramStopped && telegramLogin.token && (
@@ -516,7 +519,7 @@ function LoginPage({ onSuccess, onBack }) {
                     setTelegramStopped(false)
                   }}
                 >
-                  Qayta tekshirish
+                  {t('auth.telegramRetry')}
                 </button>
               )}
               <button
@@ -527,14 +530,14 @@ function LoginPage({ onSuccess, onBack }) {
                   setTelegramStopped(false)
                 }}
               >
-                Bekor qilish
+                {t('auth.telegramCancel')}
               </button>
             </section>
           </div>
         )}
 
         <p className="auth-demo-note">
-          Google va telefon/parol orqali kirish Supabase akkauntingiz bilan ishlaydi.
+          {t('auth.supabaseNote')}
         </p>
         <button
           className="auth-social-button"
