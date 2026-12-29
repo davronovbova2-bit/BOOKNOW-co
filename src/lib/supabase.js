@@ -1,7 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
 
+const fallbackSupabaseUrl = 'https://fajwlpczdhhrambxwtvy.supabase.co'
+const fallbackSupabasePublishableKey = 'sb_publishable_vr9TSZbinmsBHmagqyns3g_q9doBIzO'
+
 function getSupabaseUrl() {
-  const configuredUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
+  const configuredUrl = import.meta.env.VITE_SUPABASE_URL?.trim() || fallbackSupabaseUrl
   if (!configuredUrl) return ''
 
   const url = new URL(configuredUrl)
@@ -16,7 +19,7 @@ function getSupabaseUrl() {
 const supabaseUrl = getSupabaseUrl()
 const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
   || import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
-  || ''
+  || fallbackSupabasePublishableKey
 
 function fetchRestWithTimeout(input, init = {}) {
   const requestUrl = typeof input === 'string'
