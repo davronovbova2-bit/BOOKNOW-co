@@ -471,7 +471,9 @@ export function AuthProvider({ children }) {
         throw new Error('Google OAuth did not return a browser URL.')
       }
       try {
-        window.open(data.url, '_blank')
+        const intentUrl = data.url.replace(/^https:\/\//, 'intent://')
+          + '#Intent;scheme=https;package=com.android.chrome;end'
+        window.location.href = intentUrl
       } catch (openError) {
         window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
         throw openError
