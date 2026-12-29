@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
+import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { AuthContext } from './AuthContext.js'
 import {
@@ -17,78 +18,6 @@ const cachedUserStorageKey = 'booknow.auth.user'
 const legacyCachedUserStorageKey = 'booknow_user'
 const pendingGooglePhoneStorageKey = 'booknow.auth.google.pending-phone'
 const authTimeoutMs = 2000
-const googleIdentityClientId = '299337697313-kpeleholb3jid137cp9fum06k9k4vvhe.apps.googleusercontent.com'
-const googleIdentityScriptUrl = 'https://accounts.google.com/gsi/client'
-let googleIdentityScriptPromise
-
-function isNativeGoogleLogin() {
-  return Capacitor.isNativePlatform() || navigator.userAgent.includes('wv')
-}
-
-function loadGoogleIdentityScript() {
-  if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id)
-  if (googleIdentityScriptPromise) return googleIdentityScriptPromise
-
-  googleIdentityScriptPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = googleIdentityScriptUrl
-    script.async = true
-    script.defer = true
-    script.onload = () => {
-      if (window.google?.accounts?.id) {
-        resolve(window.google.accounts.id)
-      } else {
-        reject(new Error('Google Identity Services skripti yuklanmadi.'))
-      }
-    }
-    script.onerror = () => reject(new Error('Google Identity Services skriptini yuklab boʻlmadi.'))
-    document.head.appendChild(script)
-  }).catch((error) => {
-    googleIdentityScriptPromise = null
-    throw error
-  })
-
-  return googleIdentityScriptPromise
-}
-
-function requestGoogleIdentityCredential(identity) {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    let timeoutId
-    const finish = (error, credential) => {
-      if (settled) return
-      settled = true
-      window.clearTimeout(timeoutId)
-      if (error) reject(error)
-      else resolve(credential)
-    }
-
-    identity.initialize({
-      client_id: googleIdentityClientId,
-      callback: (response) => {
-        if (!response?.credential) {
-          finish(new Error('Google hisob maʼlumotlarini olib boʻlmadi.'))
-          return
-        }
-        finish(null, response.credential)
-      },
-    })
-
-    timeoutId = window.setTimeout(() => {
-      finish(new Error('Google orqali kirish vaqti tugadi. Qayta urinib koʻring.'))
-    }, 60000)
-
-    identity.prompt((notification) => {
-      if (settled) return
-      if (notification.isNotDisplayed()) {
-        const reason = notification.getNotDisplayedReason()
-        finish(new Error(`Google kirish oynasini koʻrsatib boʻlmadi${reason ? ` (${reason})` : ''}.`))
-      } else if (notification.isSkippedMoment()) {
-        finish(new Error('Google orqali kirish bekor qilindi.'))
-      }
-    })
-  })
-}
 
 function readCachedUser() {
   let cachedUser = null
@@ -199,13 +128,6 @@ export function AuthProvider({ children }) {
   const [isLoading, setIsLoading] = useState(Boolean(supabase) && !user)
   const [loadError, setLoadError] = useState(!supabase)
   const [loadErrorMessage, setLoadErrorMessage] = useState(getSupabaseConfigurationError)
-
-  useEffect(() => {
-    if (!isNativeGoogleLogin()) return
-    void loadGoogleIdentityScript().catch((error) => {
-      console.warn('Google Identity Services preloading failed:', error)
-    })
-  }, [])
 
   useEffect(() => {
     if (!supabase) return undefined
@@ -366,6 +288,12 @@ export function AuthProvider({ children }) {
       if (callbackUrl.hostname !== 'auth' || callbackUrl.pathname !== '/callback') return
       if (handledUrls.has(url)) return
       handledUrls.add(url)
+
+      try {
+        await Browser.close()
+      } catch (error) {
+        console.warn('Could not close the Google sign-in browser tab:', error)
+      }
 
       if (!supabase) {
         console.error('Cannot complete the BookNow OAuth deep link without Supabase configuration.')
@@ -530,46 +458,13 @@ export function AuthProvider({ children }) {
     requireSupabase()
     const normalizedPhone = normalizeUzbekMobilePhone(phone)
     if (!normalizedPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
-    const isNative = isNativeGoogleLogin()
-
-    if (isNative) {
-      window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
-      try {
-        const identity = await loadGoogleIdentityScript()
-        const credential = await requestGoogleIdentityCredential(identity)
-        const { data, error } = await supabase.auth.signInWithIdToken({
-          provider: 'google',
-          token: credential,
-        })
-        if (error) throw error
-        if (!data.user) throw new Error('Google orqali kirish yakunlanmadi.')
-
-        await ensureUserProfile(data.user)
-        const { error: phoneError } = await supabase
-          .from('profiles')
-          .update({ phone: normalizedPhone })
-          .eq('id', data.user.id)
-        if (phoneError) throw phoneError
-
-        const nextUser = await ensureUserProfile(data.user)
-        userRef.current = nextUser
-        setUser(nextUser)
-        writeCachedUser(nextUser)
-        setLoadError(false)
-        setLoadErrorMessage('')
-        setIsLoading(false)
-        return true
-      } catch (error) {
-        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
-        throw error
-      }
-    }
-
+    const isNative = Capacitor.isNativePlatform()
     window.sessionStorage.setItem(pendingGooglePhoneStorageKey, normalizedPhone)
-    const { error } = await supabase.auth.signInWithOAuth({
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth-callback`,
+        redirectTo: isNative ? 'uz.booknow.app://auth/callback' : window.location.origin,
+        ...(isNative ? { skipBrowserRedirect: true } : {}),
       },
     })
     if (error) {
@@ -577,7 +472,18 @@ export function AuthProvider({ children }) {
       throw error
     }
 
-    return false
+    if (isNative) {
+      if (!data?.url) {
+        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+        throw new Error('Google OAuth did not return a browser URL.')
+      }
+      try {
+        await Browser.open({ url: data.url })
+      } catch (browserError) {
+        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+        throw browserError
+      }
+    }
   }
 
   async function signInTelegramSession(token) {
