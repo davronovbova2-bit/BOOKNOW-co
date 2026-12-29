@@ -280,7 +280,8 @@ function LoginPage({ onSuccess, onBack }) {
     }
     setIsSubmitting(true)
     try {
-      await signInGoogleOAuth(phone)
+      const signedInNatively = await signInGoogleOAuth(phone)
+      if (signedInNatively) onSuccess()
     } catch (socialError) {
       setError(getSocialSignInErrorMessage(socialError, t))
       setIsSubmitting(false)
