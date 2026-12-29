@@ -71,6 +71,19 @@ jobs:
             's#android:theme="@style/AppTheme.NoActionBarLaunch"#android:theme="@style/AppTheme.NoActionBar"#' \
             android/app/src/main/AndroidManifest.xml
 
+      - name: Register OAuth app deep link
+        run: |
+          manifest="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q 'android:scheme="uz.booknow.app"' "$manifest"; then
+            sed -i '/<\/activity>/i\
+                      <intent-filter>\
+                          <action android:name="android.intent.action.VIEW" />\
+                          <category android:name="android.intent.category.DEFAULT" />\
+                          <category android:name="android.intent.category.BROWSABLE" />\
+                          <data android:scheme="uz.booknow.app" android:host="auth" android:path="/callback" />\
+                      </intent-filter>' "$manifest"
+          fi
+
       - name: Apply BookNow launcher icon
         run: |
           icon_file="public/booknow-icon.png"

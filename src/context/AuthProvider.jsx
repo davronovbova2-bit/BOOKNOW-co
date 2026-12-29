@@ -452,11 +452,11 @@ export function AuthProvider({ children }) {
     const normalizedPhone = normalizeUzbekMobilePhone(phone)
     if (!normalizedPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
     window.sessionStorage.setItem(pendingGooglePhoneStorageKey, normalizedPhone)
-    const isNative = Capacitor.isNativePlatform()
+    const isNative = Capacitor.isNativePlatform() || navigator.userAgent.includes('wv')
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: isNative ? 'uz.booknow.app://auth/callback' : window.location.origin,
+        redirectTo: `${window.location.origin}/auth-callback`,
         skipBrowserRedirect: isNative,
       },
     })

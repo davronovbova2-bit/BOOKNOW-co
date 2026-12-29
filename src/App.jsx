@@ -26,6 +26,7 @@ import { useBusinesses } from './context/BusinessContext.js'
 import { useProfile } from './context/ProfileContext.js'
 import { supabase } from './lib/supabase.js'
 import { getSupportAdminProfile } from './utils/support-admin.js'
+import AuthCallback from './pages/AuthCallback.jsx'
 
 const BusinessAdminPage = lazy(() => import('./components/BusinessAdminPage.jsx'))
 const CreateBusinessPage = lazy(() => import('./components/CreateBusiness.jsx'))
@@ -885,6 +886,10 @@ function App() {
   const searchShortcut = navigator.platform.startsWith('Mac') ? '⌘ K' : 'Ctrl K'
 
   const bookingVenue = publicBusinesses.find((business) => business.id === bookingVenueId) || null
+
+  if (window.location.pathname === '/auth-callback') {
+    return <AuthCallback />
+  }
 
   if (activeNav === 'Login') {
     return (

@@ -11302,6 +11302,67 @@ button {
   }
 }
 
+.auth-callback-page {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+  background: #0f1115;
+}
+
+.auth-callback-card {
+  display: flex;
+  width: min(100%, 440px);
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 38px 30px;
+  border: 1px solid #2a2f3d;
+  border-radius: 22px;
+  background: #181b22;
+  text-align: center;
+}
+
+.auth-callback-eyebrow {
+  margin: 0;
+  color: #d4af37;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+}
+
+.auth-callback-card h1 {
+  margin: 0;
+  color: #f7f5ef;
+  font-size: clamp(24px, 5vw, 32px);
+}
+
+.auth-callback-card > p:not(.auth-callback-eyebrow) {
+  margin: 0 0 8px;
+  color: #a9adba;
+  line-height: 1.6;
+}
+
+.auth-callback-button {
+  display: inline-flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 22px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #efd16d, #c59a24);
+  color: #17140b;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.auth-callback-web-link {
+  padding: 8px 12px;
+  color: #d4af37;
+  font-weight: 650;
+  text-decoration: none;
+}
+
 .section-dashboard > .section-page,
 .section-dashboard > .business-admin-page,
 .section-dashboard > .super-admin-page,
