@@ -115,6 +115,22 @@ async function ensureUserProfile(authUser) {
   return toAppUser(authUser, data)
 }
 
+async function ensureSessionUserProfile(authUser) {
+  const nextUser = await ensureUserProfile(authUser)
+  const pendingGooglePhone = window.sessionStorage.getItem(pendingGooglePhoneStorageKey)
+  if (authUser.app_metadata?.provider !== 'google' || !pendingGooglePhone) return nextUser
+
+  const normalizedPhone = normalizeUzbekMobilePhone(pendingGooglePhone)
+  if (!normalizedPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
+  const { error } = await supabase
+    .from('profiles')
+    .update({ phone: normalizedPhone })
+    .eq('id', authUser.id)
+  if (error) throw error
+  window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
+  return ensureUserProfile(authUser)
+}
+
 function requireSupabase() {
   if (!supabase) {
     throw new Error(getSupabaseConfigurationError() || 'Supabase sozlanmagan.')
@@ -148,21 +164,7 @@ export function AuthProvider({ children }) {
     }
 
     async function hydrateSessionUser(authUser, revision) {
-      const profilePromise = (async () => {
-        const nextUser = await ensureUserProfile(authUser)
-        const pendingGooglePhone = window.sessionStorage.getItem(pendingGooglePhoneStorageKey)
-        if (authUser.app_metadata?.provider !== 'google' || !pendingGooglePhone) return nextUser
-
-        const normalizedPhone = normalizeUzbekMobilePhone(pendingGooglePhone)
-        if (!normalizedPhone) throw new Error(UZBEK_MOBILE_PHONE_ERROR)
-        const { error } = await supabase
-          .from('profiles')
-          .update({ phone: normalizedPhone })
-          .eq('id', authUser.id)
-        if (error) throw error
-        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
-        return ensureUserProfile(authUser)
-      })()
+      const profilePromise = ensureSessionUserProfile(authUser)
       const nextUser = await withTimeout(profilePromise)
       if (nextUser && active && revision === sessionRevisionRef.current) {
         setCurrentUser(nextUser)
@@ -277,15 +279,15 @@ export function AuthProvider({ children }) {
     async function handleOAuthCallback(url) {
       if (!active || typeof url !== 'string' || !url.startsWith('uz.booknow.app://')) return
 
-      let callbackUrl
+      let parsedUrl
       try {
-        callbackUrl = new URL(url)
+        parsedUrl = new URL(url.replace('uz.booknow.app://', 'https://placeholder.com/'))
       } catch (error) {
         console.error('Could not parse the BookNow OAuth deep link:', error)
         return
       }
 
-      if (callbackUrl.hostname !== 'auth' || callbackUrl.pathname !== '/callback') return
+      if (parsedUrl.pathname !== '/auth/callback') return
       if (handledUrls.has(url)) return
       handledUrls.add(url)
 
@@ -301,42 +303,56 @@ export function AuthProvider({ children }) {
         return
       }
 
-      let sessionError
       try {
-        const code = callbackUrl.searchParams.get('code')
+        let session
+        const code = parsedUrl.searchParams.get('code')
         if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code)
-          sessionError = error
+          const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+          if (error) throw error
+          session = data.session
         } else {
-          const tokens = new URLSearchParams(callbackUrl.hash.replace(/^#/, ''))
+          const tokens = new URLSearchParams(parsedUrl.hash.replace(/^#/, ''))
           const accessToken = tokens.get('access_token')
           const refreshToken = tokens.get('refresh_token')
           if (!accessToken || !refreshToken) {
-            console.error('The BookNow OAuth deep link did not contain a code or a complete session.')
-            window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
-            return
+            throw new Error('The BookNow OAuth deep link did not contain a code or a complete session.')
           }
-          const { error } = await supabase.auth.setSession({
+          const { data, error } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken,
           })
-          sessionError = error
+          if (error) throw error
+          session = data.session
         }
+
+        if (!session) {
+          const { data, error } = await supabase.auth.getSession()
+          if (error) throw error
+          session = data.session
+        }
+        if (!session?.user) {
+          throw new Error('Google OAuth completed without an active Supabase session.')
+        }
+
+        const nextUser = await ensureSessionUserProfile(session.user)
+        if (!active) return
+        userRef.current = nextUser
+        setUser(nextUser)
+        writeCachedUser(nextUser)
+        setLoadError(false)
+        setLoadErrorMessage('')
+        setIsLoading(false)
+        window.history.replaceState({}, '', '/')
+        window.dispatchEvent(new PopStateEvent('popstate'))
       } catch (error) {
-        console.error('Could not establish a Supabase session from the BookNow OAuth deep link:', error)
+        console.error('Could not establish the BookNow OAuth session:', error)
         window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
-        return
+        if (active) {
+          setLoadError(true)
+          setLoadErrorMessage(error instanceof Error ? error.message : 'Google orqali kirishni yakunlab boʻlmadi.')
+          setIsLoading(false)
+        }
       }
-
-      if (sessionError) {
-        console.error('Could not establish a Supabase session from the BookNow OAuth deep link:', sessionError)
-        window.sessionStorage.removeItem(pendingGooglePhoneStorageKey)
-        return
-      }
-
-      if (!active) return
-      window.history.replaceState({}, '', '/')
-      window.dispatchEvent(new PopStateEvent('popstate'))
     }
 
     async function registerDeepLinkListener() {
